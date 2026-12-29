@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paletas para la app de turnos</title>
+<style>
+  :root { --page: #f6f6f4; --text: #1b1b1b; --muted: #666; }
+  * { box-sizing: border-box; }
+  html, body { overflow-x: clip; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--page); color: var(--text); }
+  header { max-width: 1240px; margin: 0 auto; padding: 32px 20px 8px; }
+  h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+  header p { color: var(--muted); max-width: 680px; font-size: 17px; line-height: 1.5; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 15px; color: var(--muted); }
+  .legend b { color: var(--text); }
+  .grid { max-width: 1240px; margin: 0 auto; padding: 20px; display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+  .opt { background: #fff; border-radius: 20px; padding: 18px; border: 1px solid #e6e6e2; }
+  .opt h2 { margin: 0; font-size: 22px; display: flex; align-items: baseline; gap: 10px; }
+  .opt h2 .n { font-size: 15px; color: var(--muted); font-weight: 600; }
+  .opt .mood { margin: 4px 0 12px; color: var(--muted); font-size: 15px; }
+  .sw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .sw div { border-radius: 12px; height: 62px; padding: 8px; display: flex; flex-direction: column; justify-content: flex-end; font-size: 12px; font-weight: 600; border: 1px solid rgb(0 0 0 / 0.06); }
+  .sw span { opacity: 0.85; font-weight: 500; font-family: ui-monospace, monospace; }
+  .phones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* Mini app */
+  .ph { background: var(--bg); border-radius: 18px; padding: 10px; font-size: 11px; color: var(--ink); border: 1px solid rgb(0 0 0 / 0.08); min-width: 0; }
+  .bar { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; font-weight: 700; font-size: 11px; }
+  .logo { width: 18px; height: 18px; border-radius: 5px; background: var(--p); position: relative; overflow: hidden; flex-shrink: 0; }
+  .logo::after { content: ""; position: absolute; inset: -4px 6px; background: var(--a); transform: rotate(25deg); }
+  .t { font-size: 19px; font-weight: 800; letter-spacing: -0.03em; margin: 2px 0 6px; line-height: 1; }
+  .next { background: #fff; border-radius: 10px; padding: 7px; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; border: 1px solid var(--line); }
+  .next .ic { width: 20px; height: 20px; border-radius: 50%; background: var(--asoft); flex-shrink: 0; }
+  .next b { display: block; font-size: 12px; }
+  .pill { border-radius: 999px; padding: 4px 8px; font-weight: 700; font-size: 10px; white-space: nowrap; }
+  .pbtn { background: var(--p); color: var(--onp); }
+  .abtn { background: var(--a); color: var(--ona); }
+  .chips { display: flex; gap: 4px; margin-bottom: 7px; }
+  .chip { border-radius: 999px; padding: 3px 7px; border: 1px solid var(--line); background: #fff; font-size: 10px; }
+  .chip.on { background: var(--p); color: var(--onp); border-color: var(--p); }
+  .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 8px; }
+  .slot { border-radius: 7px; border: 1px solid var(--line); background: #fff; text-align: center; padding: 5px 0; font-weight: 700; font-size: 11px; }
+  .slot.on { background: var(--p); color: var(--onp); border-color: var(--p); }
+  .cta { background: var(--p); color: var(--onp); border-radius: 999px; text-align: center; padding: 7px; font-weight: 700; font-size: 12px; }
+  .now { background: var(--p); color: var(--onp); border-radius: 10px; padding: 8px; margin-bottom: 7px; }
+  .now small { opacity: 0.8; display: block; }
+  .now b { font-size: 13px; display: block; }
+  .prog { height: 4px; background: rgb(255 255 255 / 0.3); border-radius: 9px; margin-top: 5px; overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 60%; background: var(--a); }
+  .row { background: #fff; border-radius: 9px; border: 1px solid var(--line); padding: 6px; display: flex; gap: 6px; align-items: center; margin-bottom: 5px; }
+  .row .h { font-weight: 800; font-size: 13px; width: 34px; }
+  .row .who { flex: 1; min-width: 0; }
+  .row .who b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ok { background: var(--psoft); color: var(--pdeep); }
+  .line-now { display: flex; align-items: center; gap: 4px; color: var(--adeep); font-weight: 800; margin: 4px 0; }
+  .line-now::after { content: ""; flex: 1; height: 2px; background: var(--a); }
+  .gap { border: 1.5px dashed var(--a); background: var(--asoft); border-radius: 9px; padding: 6px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; color: var(--adeep); font-weight: 700; }
+  .lbl { font-size: 11px; color: var(--muted); margin: 8px 0 4px; text-align: center; }
+  footer { max-width: 1240px; margin: 0 auto; padding: 10px 20px 40px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Elegí la paleta</h1>
+  <p>Cada opción tiene 3 colores aplicados a la app real: a la izquierda la web donde reserva el cliente, a la derecha la agenda del barbero. Decime el número (o "la 4 pero con el acento de la 9").</p>
+  <div class="legend">
+    <span><b>Color 1, principal:</b> botones, horario elegido, tarjeta "en la silla"</span>
+    <span><b>Color 2, acento:</b> la hora actual, huecos libres, lo que llama la atención</span>
+    <span><b>Color 3, fondo:</b> el tono de base de toda la app</span>
+  </div>
+</header>
+<main class="grid" id="grid"></main>
+<footer>Todas cuidan que el texto se lea bien sobre cada color (contraste para usar al sol, en el local).</footer>
+
+<script>
+// [nombre, descripción, principal, texto sobre principal, acento, texto sobre acento, fondo]
+const P = [
+  ["Poste clásico", "Rojo y azul de barbería tradicional, sobre blanco cálido.", "#D7263D", "#fff", "#1B4DDB", "#fff", "#FFF8F3"],
+  ["Mandarina y petróleo", "Naranja con energía y un azul profundo que lo ordena.", "#0B5563", "#fff", "#FF6B2C", "#fff", "#FFF5EB"],
+  ["Menta y sol", "Fresco y alegre: verde menta con amarillo.", "#00A878", "#fff", "#FFB703", "#1b1b1b", "#F0FBF6"],
+  ["Coral y marino", "Coral vibrante con azul marino, muy legible.", "#0B3954", "#fff", "#FF5A5F", "#fff", "#FFF4F2"],
+  ["Tomate y turquesa", "Rojo tomate y verde agua, combinación clásica que no falla.", "#E63946", "#fff", "#2A9D8F", "#fff", "#F1FAEE"],
+  ["Azul francia y amarillo", "Mucho contraste, se ve desde lejos.", "#2253E5", "#fff", "#FFD000", "#1b1b1b", "#F4F7FF"],
+  ["Fucsia y turquesa", "Moderno y llamativo, ideal para estética.", "#D81B72", "#fff", "#00B4D8", "#fff", "#FFF1F7"],
+  ["Esmeralda y coral", "Verde intenso con coral: natural pero vivo.", "#058C5E", "#fff", "#FF6F61", "#fff", "#EFFBF5"],
+  ["Bordó y dorado", "Premium, de barbería de categoría, sin ser oscuro.", "#9E1B3C", "#fff", "#E0A100", "#1b1b1b", "#FFFAF0"],
+  ["Naranja y cielo", "Cálido y luminoso, muy de verano.", "#F2610C", "#fff", "#0EA5E9", "#fff", "#FFF6EE"],
+  ["Cobalto y salmón", "Azul fuerte con un salmón suave que lo hace amable.", "#1E3FAE", "#fff", "#FF8A65", "#1b1b1b", "#F3F6FF"],
+  ["Uva y mostaza", "Violeta con mostaza, original y con carácter.", "#6D28D9", "#fff", "#F2A900", "#1b1b1b", "#F8F4FF"],
+  ["Lima y grafito suave", "Verde lima eléctrico con gris pizarra claro.", "#3F4B5B", "#fff", "#84CC16", "#1b1b1b", "#F6FAEF"],
+  ["Terracota y salvia", "Tierra y verde suave: cálido, artesanal.", "#C8553D", "#fff", "#4F8A6B", "#fff", "#FBF4EC"],
+  ["Rojo y crema", "El rojo de barbería como protagonista absoluto.", "#E11D2E", "#fff", "#FFB000", "#1b1b1b", "#FFF7EA"],
+  ["Turquesa y fucsia", "Turquesa de protagonista, fucsia para lo urgente.", "#0891B2", "#fff", "#EC4899", "#fff", "#EFFAFC"],
+  ["Verde barbería y naranja", "Verde botella clásico con un naranja que despierta.", "#14532D", "#fff", "#FF7A1A", "#fff", "#F3FAF4"],
+  ["Rosa chicle y azul tinta", "Divertido y joven, muy de redes.", "#1D3A8A", "#fff", "#FF4F9A", "#fff", "#FFF3F8"],
+];
+
+const mix = (hex, amt) => {
+  const n = parseInt(hex.slice(1), 16);
+  const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const m = (c) => Math.round(c + (255 - c) * amt);
+  return `rgb(${m(r)} ${m(g)} ${m(b)})`;
+};
+const deep = (hex, amt) => {
+  const n = parseInt(hex.slice(1), 16);
+  const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const m = (c) => Math.round(c * (1 - amt));
+  return `rgb(${m(r)} ${m(g)} ${m(b)})`;
+};
+
+const grid = document.getElementById("grid");
+P.forEach(([name, mood, p, onp, a, ona, bg], i) => {
+  const el = document.createElement("section");
+  el.className = "opt";
+  el.style.cssText = `--p:${p};--onp:${onp};--a:${a};--ona:${ona};--bg:${bg};--ink:#1b1b1b;--line:${mix(p, 0.82)};--psoft:${mix(p, 0.85)};--pdeep:${deep(p, 0.25)};--asoft:${mix(a, 0.82)};--adeep:${deep(a, 0.35)}`;
+  el.innerHTML = `
+    <h2><span class="n">${i + 1}</span>${name}</h2>
+    <p class="mood">${mood}</p>
+    <div class="sw">
+      <div style="background:${p};color:${onp}">Principal<span>${p}</span></div>
+      <div style="background:${a};color:${ona}">Acento<span>${a}</span></div>
+      <div style="background:${bg};color:#1b1b1b">Fondo<span>${bg}</span></div>
+    </div>
+    <div class="phones">
+      <div>
+        <div class="ph">
+          <div class="bar"><span class="logo"></span>Doble Filo</div>
+          <div class="t">Sacá tu turno</div>
+          <div class="next"><span class="ic"></span><span style="flex:1;min-width:0">Próximo libre<b>Hoy 17:30</b></span><span class="pill abtn">Elegir</span></div>
+          <div class="chips"><span class="chip on">Marcos</span><span class="chip">Lucas</span><span class="chip">Nico</span></div>
+          <div class="slots"><span class="slot">16:00</span><span class="slot on">16:30</span><span class="slot">17:30</span><span class="slot">18:00</span><span class="slot">18:30</span><span class="slot">19:00</span></div>
+          <div class="cta">Confirmar turno</div>
+        </div>
+        <div class="lbl">Web del cliente</div>
+      </div>
+      <div>
+        <div class="ph">
+          <div class="bar"><span class="logo"></span>Agenda de hoy</div>
+          <div class="now"><small>En la silla</small><b>Ramiro Torres</b><div class="prog"><i></i></div></div>
+          <div class="row"><span class="h">16:00</span><span class="who"><b>Juan Pérez</b>Corte</span><span class="pill ok">Listo</span></div>
+          <div class="line-now">16:23</div>
+          <div class="gap">17:00 libre<span class="pill abtn">Llenar</span></div>
+          <div class="row"><span class="h">17:30</span><span class="who"><b>Santiago V.</b>Barba</span><span class="pill ok">Conf.</span></div>
+        </div>
+        <div class="lbl">Agenda del barbero</div>
+      </div>
+    </div>`;
+  grid.appendChild(el);
+});
+</script>
+</body>
+</html>

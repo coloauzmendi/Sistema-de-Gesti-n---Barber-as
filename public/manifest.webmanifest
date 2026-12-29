@@ -1,0 +1,10 @@
+{
+  "name": "HairStyle, agenda del equipo",
+  "short_name": "Agenda",
+  "start_url": "/#/equipo",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F5F2EC",
+  "theme_color": "#F5F2EC",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

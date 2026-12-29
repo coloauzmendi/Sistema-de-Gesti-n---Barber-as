@@ -1,0 +1,925 @@
+/* Hallmark · custom direction "HairStyle: barbería minimalista, carbón y crema" · genre editorial · scope site + app · signature: portada a pantalla completa con composición centrada que entra por tiempos y un solo verde esmeralda para la acción */
+/* critique: neutros cálidos (carbón, grises, crema) hacen el 90 %; el verde marca solo la acción y lo vivo; rojo solo para errores */
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/public-sans/index.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Canales RGB para que Tailwind aplique opacidad.
+     Paleta HairStyle: carbón, grises cálidos y crema; verde esmeralda como único color (~10 %). */
+  --paper: 245 242 236;
+  --card: 252 251 248;
+  --sunk: 236 232 224;
+  --ink: 23 23 22;
+  --ink-2: 74 72 67;
+  --ink-3: 112 108 101;
+  --line: 226 221 211;
+  --line-2: 203 196 183;
+  /* Principal (acción: "Sacar turno", selección) */
+  --brand: 31 122 87;
+  --on-brand: 250 249 245;
+  --brand-soft: 220 236 227;
+  /* Acento: carbón para secciones oscuras, ticket y hora actual */
+  --accent: 24 24 23;
+  --on-accent: 245 242 236;
+  --accent-ink: 23 23 22;
+  --accent-soft: 232 229 222;
+  /* Verde claro para detalles sobre fondos oscuros */
+  --glow: 134 214 170;
+  /* Acero negro de la tijera de la entrada */
+  --steel-hi: 120 122 126;
+  --steel-mid: 38 39 41;
+  --steel-lo: 6 6 7;
+  --steel-shine: 236 238 240;
+  --hair: 238 233 222;
+  /* Rojo: solo errores y cancelar */
+  --signal: 178 54 38;
+  --signal-soft: 246 228 223;
+  --free: 31 122 87;
+  --free-soft: 220 236 227;
+  --warn: 133 86 16;
+  --warn-soft: 244 234 212;
+  --pro-pine: 28 92 120;
+  --pro-clay: 186 92 52;
+  --pro-slate: 48 98 160;
+  --pro-plum: 128 66 134;
+  --pro-ochre: 170 124 20;
+
+  --font-display: "Archivo Variable", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "Public Sans Variable", system-ui, sans-serif;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  html {
+    font-family: var(--font-body);
+    background-color: rgb(var(--paper));
+    color: rgb(var(--ink));
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html.site-dark {
+    background-color: rgb(var(--accent));
+  }
+
+  body {
+    background-color: rgb(var(--paper));
+    margin: 0;
+    min-height: 100dvh;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-stretch: 82%;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.05;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+
+  [id] {
+    scroll-margin-top: 5.5rem;
+  }
+
+  ::selection {
+    background: rgb(var(--signal-soft));
+    color: rgb(var(--ink));
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--ink));
+    outline-offset: 2px;
+    transition: none;
+  }
+
+  button,
+  a,
+  label {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+}
+
+@layer components {
+  /* Horas, precios y códigos: condensada con cifras tabulares */
+  .num {
+    font-family: var(--font-display);
+    font-stretch: 75%;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+
+  .field {
+    width: 100%;
+    min-height: 50px;
+    background: rgb(var(--card));
+    border: 1px solid rgb(var(--line-2));
+    border-radius: 10px;
+    color: rgb(var(--ink));
+    padding: 0.7rem 0.85rem;
+    font-size: 1rem;
+    outline: none;
+    transition: border-color 120ms ease;
+  }
+  .field::placeholder {
+    color: rgb(var(--ink-3));
+  }
+  .field:focus-visible,
+  .field:focus {
+    border-color: rgb(var(--ink));
+    box-shadow: 0 0 0 3px rgb(var(--ink) / 0.12);
+  }
+  .field[aria-invalid="true"] {
+    border-color: rgb(var(--signal));
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 48px;
+    padding: 0.7rem 1.15rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    line-height: 1.1;
+    border: 1px solid transparent;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease, opacity 120ms ease;
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: rgb(var(--brand));
+    color: rgb(var(--on-brand));
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: rgb(var(--brand) / 0.88);
+  }
+  .btn-accent {
+    background: rgb(var(--accent));
+    color: rgb(var(--on-accent));
+  }
+  .btn-accent:hover:not(:disabled) {
+    background: rgb(var(--accent) / 0.85);
+  }
+  .btn-ghost {
+    background: rgb(var(--card));
+    color: rgb(var(--ink));
+    border-color: rgb(var(--line-2));
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: rgb(var(--sunk));
+  }
+  .btn-free {
+    background: rgb(var(--free));
+    color: rgb(var(--card));
+  }
+  .btn-free:hover:not(:disabled) {
+    background: rgb(var(--free) / 0.88);
+  }
+  .btn-danger {
+    background: rgb(var(--signal-soft));
+    color: rgb(var(--signal));
+    border-color: rgb(var(--signal) / 0.25);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: rgb(var(--signal) / 0.16);
+  }
+  .btn-sm {
+    min-height: 40px;
+    padding: 0.5rem 0.9rem;
+    font-size: 0.875rem;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 40px;
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid rgb(var(--line-2));
+    background: rgb(var(--card));
+    color: rgb(var(--ink-2));
+    font-size: 0.9rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .chip:hover {
+    border-color: rgb(var(--ink-3));
+  }
+  .chip[aria-pressed="true"] {
+    background: rgb(var(--brand));
+    border-color: rgb(var(--brand));
+    color: rgb(var(--on-brand));
+  }
+
+  .card {
+    background: rgb(var(--card));
+    border: 1px solid rgb(var(--line));
+    border-radius: 16px;
+  }
+
+  .label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: rgb(var(--ink-2));
+    margin-bottom: 0.35rem;
+  }
+
+  .scroll-row {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+  }
+  .scroll-row::-webkit-scrollbar {
+    display: none;
+  }
+  .scroll-row > * {
+    scroll-snap-align: start;
+    flex-shrink: 0;
+  }
+
+  .btn-dark {
+    background: rgb(var(--on-accent) / 0.08);
+    color: rgb(var(--on-accent));
+    border-color: rgb(var(--on-accent) / 0.18);
+  }
+  .btn-dark:hover:not(:disabled) {
+    background: rgb(var(--on-accent) / 0.16);
+  }
+
+  /* La tira de días: el primer día no queda pegado al borde al encajar */
+  .day-strip {
+    scroll-padding-inline: 1rem;
+  }
+  @media (min-width: 640px) {
+    .day-strip {
+      scroll-padding-inline: 3rem;
+    }
+  }
+
+  .safe-bottom {
+    padding-bottom: calc(var(--safe-bottom) + 0.75rem);
+  }
+}
+
+/* Portada a pantalla completa. lvh cubre también la zona detrás de las barras del navegador del celular;
+   el contenido se centra en la parte siempre visible (svh). */
+.hero-screen {
+  height: 100vh;
+  height: 100lvh;
+  min-height: 560px;
+}
+.hero-inner {
+  min-height: 100vh;
+  min-height: 100svh;
+}
+.hero-title {
+  font-size: clamp(52px, 16vw, 66px);
+}
+@media (min-width: 640px) {
+  .hero-title {
+    font-size: clamp(72px, 15vh, 128px);
+  }
+}
+
+/* Barberos: blanco y negro; a color (bien vivo) al pasar por encima o, en el celular, al quedar a la vista */
+.barber-photo {
+  filter: grayscale(1) contrast(1.05) brightness(0.92);
+  transition: filter 700ms var(--ease-out), transform 900ms var(--ease-out);
+}
+.barber-card:hover .barber-photo,
+.barber-card.is-lit .barber-photo {
+  filter: grayscale(0) saturate(1.4) contrast(1.08) brightness(1.02);
+  transform: scale(1.04);
+}
+
+/* Barberos en el celular: fotos apiladas, levemente giradas; la de arriba pasa al fondo */
+.stack-card {
+  transform: translateY(calc(var(--p) * -16px)) scale(calc(1 - var(--p) * 0.06)) rotate(var(--r, 0deg));
+  transform-origin: 50% 100%;
+  transition: transform 800ms cubic-bezier(0.22, 1, 0.36, 1), opacity 500ms ease;
+}
+
+/* "Hecho acá" en el celular: las fotos pasan solas, despacio */
+@media (max-width: 767px) {
+  .marquee-track {
+    animation: marquee 38s linear infinite;
+  }
+  .marquee-mask:active .marquee-track {
+    animation-play-state: paused;
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Portada: halo difuso, sin bordes, detrás de la bajada para que se lea mejor */
+.soft-backdrop {
+  isolation: isolate;
+  text-shadow: 0 1px 14px rgb(var(--accent) / 0.7);
+}
+.soft-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -1.5rem -3rem;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(var(--accent) / 0.45), transparent);
+  pointer-events: none;
+}
+
+/* Portada: velo para leer el texto sobre la foto */
+.hero-veil {
+  background:
+    radial-gradient(ellipse at center, rgb(var(--accent) / 0.55) 0%, rgb(var(--accent) / 0.78) 75%),
+    linear-gradient(to bottom, rgb(var(--accent) / 0.55), transparent 30%, transparent 60%, rgb(var(--accent) / 0.85));
+}
+
+/* Portada: entradas escalonadas con --d (solo transform y opacity) */
+.enter {
+  animation: rise 900ms var(--ease-out) backwards;
+  animation-delay: var(--d, 0ms);
+}
+/* Entrada con tijera: el texto aparece detrás del corte (ver CutIntro.jsx) */
+.cut-line {
+  position: relative;
+  display: block;
+}
+.cut-reveal {
+  display: block;
+  animation: cut-ltr var(--dur) cubic-bezier(0.45, 0.05, 0.4, 1) backwards;
+  animation-delay: var(--d);
+}
+.cut-reveal.is-rtl {
+  animation-name: cut-rtl;
+}
+@keyframes cut-ltr {
+  from {
+    clip-path: inset(-0.3em 100% -0.3em -3rem);
+  }
+  to {
+    clip-path: inset(-0.3em 0 -0.3em -3rem);
+  }
+}
+@keyframes cut-rtl {
+  from {
+    clip-path: inset(-0.3em -3rem -0.3em 100%);
+  }
+  to {
+    clip-path: inset(-0.3em -3rem -0.3em 0);
+  }
+}
+/* La pista mide lo mismo que la línea: moverla 100% es cruzar la línea entera */
+.cut-track {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  animation: track-ltr var(--dur) cubic-bezier(0.45, 0.05, 0.4, 1);
+  animation-delay: var(--d);
+}
+.cut-track.is-rtl {
+  animation-name: track-rtl;
+}
+@keyframes track-ltr {
+  0% {
+    opacity: 0;
+    transform: translateX(-4%);
+  }
+  10%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(104%);
+  }
+}
+@keyframes track-rtl {
+  0% {
+    opacity: 0;
+    transform: translateX(104%);
+  }
+  10%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-4%);
+  }
+}
+/* El punto donde se cruzan las hojas queda justo en el borde del corte */
+.scissors-svg {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2.3em;
+  height: auto;
+  overflow: visible;
+  transform: translate(-72%, -50%) rotate(-3deg);
+  /* Sombra de contacto + sombra larga sobre el texto, como una tijera de verdad a pocos cm */
+  filter: drop-shadow(0 1px 0.5px rgb(var(--steel-shine) / 0.22)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.75))
+    drop-shadow(0.12em 0.32em 0.22em rgb(0 0 0 / 0.6));
+}
+.is-rtl .scissors-svg {
+  transform: translate(-28%, -50%) scaleX(-1) rotate(-3deg);
+}
+/* La mano: en cada corte la tijera empuja un poco hacia adelante y se inclina */
+.shear-hand {
+  transform-box: view-box;
+  transform-origin: 30px 32px;
+  animation: shear-hand 520ms ease-in-out infinite;
+}
+@keyframes shear-hand {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  45% {
+    transform: translate(5px, -1.2px) rotate(-2.2deg);
+  }
+  60% {
+    transform: translate(6px, 0.6px) rotate(0.8deg);
+  }
+}
+.blade {
+  transform-box: view-box;
+  transform-origin: 62px 32px;
+  animation: snip-a 520ms cubic-bezier(0.55, 0, 0.35, 1) infinite;
+}
+.blade-b {
+  animation-name: snip-b;
+}
+/* Se abre despacio y cierra de golpe (el corte) */
+@keyframes snip-a {
+  0%,
+  100% {
+    transform: rotate(-15deg);
+  }
+  52% {
+    transform: rotate(0.6deg);
+  }
+  62% {
+    transform: rotate(0deg);
+  }
+}
+@keyframes snip-b {
+  0%,
+  100% {
+    transform: rotate(15deg);
+  }
+  52% {
+    transform: rotate(-0.6deg);
+  }
+  62% {
+    transform: rotate(0deg);
+  }
+}
+.steel-hi {
+  stop-color: rgb(var(--steel-hi));
+}
+.steel-mid {
+  stop-color: rgb(var(--steel-mid));
+}
+.steel-lo {
+  stop-color: rgb(var(--steel-lo));
+}
+.shear-shine {
+  fill: none;
+  stroke: rgb(var(--steel-shine) / 0.75);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+.shear-arm {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.shear-ring {
+  fill: none;
+  stroke-width: 5.5;
+}
+.shear-ring-shine {
+  fill: none;
+  stroke: rgb(var(--steel-shine) / 0.3);
+  stroke-width: 0.8;
+}
+.shear-tang {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.shear-screw {
+  fill: rgb(var(--steel-hi));
+}
+.shear-slot {
+  stroke: rgb(var(--steel-lo));
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+/* La bajada: cada letra tiene su pelo, que cae desde el corte y ahí se convierte en la letra */
+.hc {
+  position: relative;
+  display: inline-block;
+}
+.hc-glyph {
+  display: inline-block;
+  animation: hc-glyph 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--d, 0ms) + var(--fdur, 760ms) * 0.92);
+}
+@keyframes hc-glyph {
+  from {
+    opacity: 0;
+    transform: rotate(var(--r)) scale(0.12, 1.25);
+  }
+  55% {
+    opacity: 1;
+  }
+}
+.hc-hair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* Un pelo curvo: el borde izquierdo de una elipse finita */
+  width: 0.28em;
+  height: 0.85em;
+  margin: -0.425em 0 0 -0.14em;
+  border-left: 1.2px solid rgb(var(--hair) / 0.8);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: hc-hair var(--fdur, 760ms) cubic-bezier(0.45, 0.1, 0.6, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes hc-hair {
+  0% {
+    opacity: 0;
+    transform: translate(var(--sway), calc(var(--fall) * -1)) rotate(calc(var(--r) + 90deg));
+  }
+  12% {
+    opacity: 1;
+  }
+  55% {
+    transform: translate(calc(var(--sway) * -1), calc(var(--fall) * -0.4)) rotate(calc(var(--r) - 20deg));
+  }
+  88% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(var(--r));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(var(--r)) scale(1.4, 0.6);
+  }
+}
+/* Pelitos sueltos que caen del corte */
+.strand {
+  position: absolute;
+  top: 58%;
+  width: calc(var(--len, 0.3em) * 0.35);
+  height: var(--len, 0.3em);
+  border-left: 1px solid rgb(var(--hair) / 0.7);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: strand-fall 1400ms cubic-bezier(0.3, 0.4, 0.5, 1) var(--d);
+}
+@keyframes strand-fall {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(var(--r));
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(calc(var(--dx) * -0.6), calc(var(--fall) * 0.45)) rotate(calc(var(--r) + 50deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--fall)) rotate(calc(var(--r) + 140deg));
+  }
+}
+/* El logo llega girando cuando termina el corte */
+.logo-spin {
+  display: inline-flex;
+  animation: logo-spin 950ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes logo-spin {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-160deg);
+  }
+}
+/* Botones: suben con un pequeño rebote */
+.pop-up {
+  animation: pop-up 720ms cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.92);
+  }
+}
+.enter-down {
+  animation: enter-down 800ms var(--ease-out) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes enter-down {
+  from {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+}
+@media (max-width: 639px) {
+  .hero-zoom {
+    animation: fade-in 900ms ease backwards;
+  }
+}
+/* El zoom lento de la foto solo en pantallas grandes: en el celular pesa y puede trabar la entrada */
+@media (min-width: 640px) {
+  .hero-zoom {
+    animation: hero-zoom 2600ms var(--ease-out) backwards;
+  }
+}
+/* Seguro: pasada la entrada se cortan las animaciones (por si el navegador las dejó congeladas) */
+.intro-done .enter,
+.intro-done .enter-down,
+.intro-done .cut-reveal,
+.intro-done .hc-glyph,
+.intro-done .logo-spin,
+.intro-done .pop-up,
+.intro-done .hero-zoom {
+  animation: none;
+}
+.intro-done .cut-track,
+.intro-done .hc-hair,
+.intro-done .strand {
+  display: none;
+}
+@keyframes hero-zoom {
+  from {
+    opacity: 0.4;
+    transform: scale(1.12);
+  }
+}
+
+/* Opciones del asistente: llegan desde abajo una tras otra (el retraso va en línea) */
+.arrive {
+  animation: arrive 640ms var(--ease-out) backwards;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+
+/* Turno confirmado: ventana que aparece con un pop, tilde que se dibuja y anillos que se expanden */
+.celebrate-in {
+  animation: celebrate-in 700ms cubic-bezier(0.18, 1.25, 0.4, 1) backwards;
+}
+@keyframes celebrate-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.88);
+  }
+}
+.check-disc {
+  transform-origin: center;
+  animation: pop-in 520ms cubic-bezier(0.18, 1.35, 0.4, 1) 180ms backwards;
+}
+.check-path {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 0;
+  animation: check-draw 520ms var(--ease-out) 520ms backwards;
+}
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 40;
+  }
+}
+.ring-burst {
+  opacity: 0;
+  animation: ring-burst 1100ms var(--ease-out) 450ms backwards;
+}
+@keyframes ring-burst {
+  from {
+    opacity: 0.9;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+/* Panel: cada pestaña entra suave */
+.tab-in {
+  animation: rise 380ms var(--ease-out) backwards;
+}
+
+/* Menú del celular: el panel baja desde el encabezado y las opciones llegan en cascada */
+html.menu-open,
+html.menu-open body {
+  overflow: hidden;
+}
+.menu-panel {
+  animation: menu-down 460ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  box-shadow: 0 24px 48px -24px rgb(var(--accent) / 0.35);
+}
+.menu-veil {
+  animation: backdrop-in 360ms ease both;
+}
+.menu-item {
+  animation: rise 420ms var(--ease-out) backwards;
+}
+@keyframes menu-down {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+/* Calendario de la computadora */
+.cal-off {
+  background: repeating-linear-gradient(135deg, rgb(var(--sunk) / 0.9) 0 6px, rgb(var(--sunk) / 0.45) 6px 12px);
+}
+.cal-free {
+  background: linear-gradient(rgb(var(--free) / 0.15), rgb(var(--free) / 0.15)), rgb(var(--card));
+  transition: background-color 150ms ease;
+}
+.cal-free:hover {
+  background: linear-gradient(rgb(var(--free) / 0.26), rgb(var(--free) / 0.26)), rgb(var(--card));
+}
+.cal-lines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgb(var(--line)) 0 1px,
+    transparent 1px calc(var(--hour) / 2),
+    rgb(var(--line) / 0.45) calc(var(--hour) / 2) calc(var(--hour) / 2 + 1px),
+    transparent calc(var(--hour) / 2 + 1px) var(--hour)
+  );
+}
+.cal-block {
+  background: repeating-linear-gradient(135deg, rgb(var(--line-2) / 0.55) 0 5px, rgb(var(--sunk)) 5px 10px);
+  border: 1px solid rgb(var(--line-2));
+}
+
+/* Movimiento: entradas cortas, solo transform y opacity */
+.rise {
+  animation: rise 320ms var(--ease-out) both;
+}
+/* Ventanas: entran despacio, con un fondo que se oscurece y desenfoca, y el contenido aparece después */
+.sheet-in {
+  animation: sheet-in 620ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.backdrop-in {
+  animation: backdrop-in 480ms ease both;
+  backdrop-filter: blur(3px);
+}
+.sheet-body-in {
+  animation: rise 520ms var(--ease-out) 180ms both;
+}
+@media (min-width: 640px) {
+  .sheet-in {
+    animation: dialog-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.97);
+  }
+}
+.fade-in {
+  animation: fade-in 200ms ease both;
+}
+.pulse-now {
+  animation: pulse-now 2s ease-in-out infinite;
+}
+.pop-in {
+  animation: pop-in 420ms var(--ease-out) both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pulse-now {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .barber-photo {
+    transition: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+  .stack-card {
+    transition: none;
+  }
+  .tab-in {
+    animation: none;
+  }
+  .marquee-track {
+    animation: none !important;
+    transform: none;
+  }
+  .marquee-mask {
+    overflow-x: auto;
+  }
+  .rise,
+  .menu-panel,
+  .menu-veil,
+  .menu-item,
+  .sheet-in,
+  .fade-in,
+  .arrive,
+  .celebrate-in,
+  .check-disc,
+  .check-path,
+  .ring-burst,
+  .backdrop-in,
+  .sheet-body-in,
+  .pop-in,
+  .enter,
+  .enter-down,
+  .cut-reveal,
+  .hc-glyph,
+  .logo-spin,
+  .pop-up,
+  .hero-zoom,
+  .pulse-now {
+    animation: none;
+  }
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+  .cut-track,
+  .hc-hair,
+  .strand {
+    display: none;
+  }
+}
