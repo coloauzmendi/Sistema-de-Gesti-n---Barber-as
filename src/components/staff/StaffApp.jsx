@@ -16,7 +16,7 @@ import {
 import { api, mode } from "../../lib/dataService.js";
 import { buildBusy, vocab } from "../../lib/booking.js";
 import { buildClients } from "../../lib/crm.js";
-import { businessToUtc, todayISO } from "../../lib/time.js";
+import { businessToUtc, todayISO, toHHMM, toMin } from "../../lib/time.js";
 import { BrandMark, Sheet, Toast } from "../ui.jsx";
 import { AbonosSheet, ProductsSheet, ReviewsSheet } from "./Extras.jsx";
 import { StaffCtx } from "./context.js";
@@ -70,10 +70,10 @@ function Workspace({ user, onLogout }) {
   const isAdmin = user.rol === "admin";
   const knownIds = useRef(null);
 
-  const notify = useCallback((message, tone = "ok") => {
-    setToast({ message, tone });
+  const notify = useCallback((message, tone = "ok", action = null) => {
+    setToast({ message, tone, action });
     clearTimeout(notify.t);
-    notify.t = setTimeout(() => setToast(null), 3200);
+    notify.t = setTimeout(() => setToast(null), action ? 7000 : 3200);
   }, []);
 
   const load = useCallback(async () => {
@@ -235,6 +235,44 @@ function Workspace({ user, onLogout }) {
         createBlock: (k) => run(api.createBlock(k), "Horario bloqueado."),
         deleteBlock: (id) => run(api.deleteBlock(id), "Bloqueo quitado."),
         deleteBooking: (id) => run(api.deleteBooking(id), "Turno borrado."),
+        // Arrastrar un turno en el calendario: misma duración, otro día u hora. Se puede deshacer.
+        moveBooking: async (b, fecha, hora) => {
+          const dur =
+            Number(b.duracion_min) || toMin(b.hora_fin) - toMin(b.hora_inicio);
+          const before = {
+            fecha: b.fecha,
+            hora_inicio: b.hora_inicio,
+            hora_fin: b.hora_fin,
+            recordado_en: b.recordado_en ?? null,
+            respuesta_cliente: b.respuesta_cliente ?? null,
+          };
+          const r = await run(
+            api.updateBooking(b.id, {
+              fecha,
+              hora_inicio: hora,
+              hora_fin: toHHMM(toMin(hora) + dur),
+              // Horario nuevo: el recordatorio se vuelve a mandar
+              recordado_en: null,
+              respuesta_cliente: null,
+            }),
+          );
+          if (r.ok)
+            notify(
+              `Turno de ${b.cliente_nombre.split(" ")[0]} movido a las ${hora}.`,
+              "ok",
+              {
+                label: "Deshacer",
+                run: async () => {
+                  setToast(null);
+                  await run(
+                    api.updateBooking(b.id, before),
+                    "Listo, quedó como estaba.",
+                  );
+                },
+              },
+            );
+          return r;
+        },
         saveService: (s) => run(api.saveService(s), "Servicio guardado."),
         saveBarber: (b) => run(api.saveBarber(b), "Guardado."),
         saveConfig: (c) => run(api.saveConfig(c), "Datos del local guardados."),

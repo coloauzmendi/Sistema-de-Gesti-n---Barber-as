@@ -291,7 +291,18 @@ export function Toast({ toast }) {
         toast.tone === "error" ? "bg-signal text-card" : "bg-ink text-card"
       }`}
     >
-      {toast.message}
+      <span className="flex items-center justify-between gap-3">
+        <span>{toast.message}</span>
+        {toast.action && (
+          <button
+            type="button"
+            className="shrink-0 rounded-full px-3 py-1 font-semibold text-glow underline underline-offset-4 hover:bg-card/10"
+            onClick={toast.action.run}
+          >
+            {toast.action.label}
+          </button>
+        )}
+      </span>
     </div>
   );
 }

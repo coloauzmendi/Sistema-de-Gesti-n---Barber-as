@@ -421,6 +421,7 @@ function Legend() {
         />
         Ocupado, con el color de cada {s.words.pro}
       </li>
+      {s.isAdmin && <li>Arrastrá un turno para cambiarle el horario</li>}
       <li className="flex items-center gap-2">
         <span className="cal-off h-3 w-5 rounded-[3px]" aria-hidden="true" />
         No atiende o bloqueado
@@ -459,6 +460,78 @@ function TimeGrid({
     const raw = startMin + (e.clientY - rect.top) / PPM;
     return Math.floor(raw / interval) * interval;
   };
+
+  // Arrastrar un turno (solo el dueño, turnos que todavía no se cerraron) a otra hora o día.
+  const [drag, setDrag] = useState(null); // { id, date, min }
+  const dragRef = useRef(null);
+  const justDragged = useRef(false);
+  const canDrag = (b) =>
+    s.isAdmin && ["confirmado", "en_silla"].includes(b.estado);
+  const dragTarget = (e) => {
+    const d = dragRef.current;
+    const cols = [...document.querySelectorAll("[data-cal-col]")];
+    const col =
+      cols.find((el) => {
+        const r = el.getBoundingClientRect();
+        return e.clientX >= r.left && e.clientX < r.right;
+      }) || cols.find((el) => el.dataset.calCol === d.b.fecha);
+    if (!col) return null;
+    const r = col.getBoundingClientRect();
+    const dur =
+      Number(d.b.duracion_min) || toMin(d.b.hora_fin) - toMin(d.b.hora_inicio);
+    const raw = startMin + (e.clientY - r.top - d.grab) / PPM;
+    const min = Math.max(
+      startMin,
+      Math.min(endMin - dur, Math.round(raw / interval) * interval),
+    );
+    return { id: d.b.id, date: col.dataset.calCol, min, pro: d.pro };
+  };
+  const dragHandlers = (b, pro) =>
+    canDrag(b)
+      ? {
+          onPointerDown: (e) => {
+            if (e.button !== 0) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            dragRef.current = {
+              b,
+              pro,
+              x: e.clientX,
+              y: e.clientY,
+              grab: e.clientY - r.top,
+              on: false,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          },
+          onPointerMove: (e) => {
+            const d = dragRef.current;
+            if (!d) return;
+            if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6)
+              return;
+            d.on = true;
+            setDrag(dragTarget(e));
+          },
+          onPointerUp: async (e) => {
+            const d = dragRef.current;
+            if (!d?.on) {
+              dragRef.current = null;
+              return;
+            }
+            const t = dragTarget(e);
+            dragRef.current = null;
+            justDragged.current = true;
+            setTimeout(() => (justDragged.current = false), 0);
+            setDrag(null);
+            if (!t) return;
+            const hora = toHHMM(t.min);
+            if (t.date === b.fecha && hora === b.hora_inicio) return;
+            await s.act.moveBooking(b, t.date, hora);
+          },
+          onPointerCancel: () => {
+            dragRef.current = null;
+            setDrag(null);
+          },
+        }
+      : {};
 
   return (
     <div className="card overflow-hidden">
@@ -569,6 +642,7 @@ function TimeGrid({
           return (
             <div
               key={c.key}
+              data-cal-col={c.date}
               className="cal-col relative min-w-0 flex-1 border-l border-line"
               style={{ height, "--hour": `${60 * PPM}px` }}
             >
@@ -662,12 +736,32 @@ function TimeGrid({
                         ? pos.get(b.id)
                         : (toMin(b.hora_inicio) - startMin) * PPM
                     }
-                    startMin={startMin}
                     pro={s.pro(b.barbero_id)}
-                    onOpen={() => onOpen(b)}
+                    onOpen={() => !justDragged.current && onOpen(b)}
+                    dragging={drag?.id === b.id}
+                    draggable={canDrag(b)}
+                    {...dragHandlers(b, s.pro(b.barbero_id))}
                   />
                 );
               })}
+
+              {drag?.date === c.date && (
+                <div
+                  className="pointer-events-none absolute inset-x-1 z-[4] flex items-center gap-2 rounded-[8px] border-2 border-dashed px-2.5 text-[14px] font-semibold text-ink shadow-[0_6px_16px_rgb(0_0_0/0.18)]"
+                  style={{
+                    top: (drag.min - startMin) * PPM,
+                    height: CARD_H,
+                    borderColor: tint(drag.pro, 1),
+                    background: `linear-gradient(${tint(drag.pro, 0.4)}, ${tint(drag.pro, 0.4)}), rgb(var(--card))`,
+                  }}
+                  aria-hidden="true"
+                >
+                  <span className="num">{toHHMM(drag.min)}</span>
+                  <span className="truncate text-ink2">
+                    {s.bookings.find((x) => x.id === drag.id)?.cliente_nombre}
+                  </span>
+                </div>
+              )}
 
               {isToday && nowMin >= startMin && nowMin <= endMin && (
                 <div
@@ -687,7 +781,7 @@ function TimeGrid({
   );
 }
 
-function Event({ b, lane, top, pro, onOpen }) {
+function Event({ b, lane, top, pro, onOpen, dragging, draggable, ...drag }) {
   const h = CARD_H;
   const w = 100 / lane.of;
   const done = b.estado === "completado";
@@ -697,9 +791,11 @@ function Event({ b, lane, top, pro, onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      className={`absolute z-[2] overflow-hidden rounded-[8px] border-l-4 px-2.5 py-1 text-left leading-tight shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-[filter] hover:brightness-95 ${
+      {...drag}
+      title={draggable ? "Arrastralo para cambiarle el horario" : undefined}
+      className={`absolute z-[2] overflow-hidden rounded-[8px] border-l-4 px-2.5 py-1 text-left leading-tight shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-[filter,opacity] hover:brightness-95 ${
         chair ? "ring-2 ring-brand" : ""
-      } ${done || noShow ? "opacity-80" : ""}`}
+      } ${done || noShow ? "opacity-80" : ""} ${draggable ? "cursor-grab touch-none select-none active:cursor-grabbing" : ""} ${dragging ? "opacity-40" : ""}`}
       style={{
         top,
         height: h,
