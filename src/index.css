@@ -923,3 +923,23 @@ html.menu-open body {
     display: none;
   }
 }
+
+/* Páginas legales: texto largo, cómodo de leer */
+.legal h2 {
+  margin-top: 2.25rem;
+  font-size: 24px;
+  line-height: 1.15;
+}
+.legal p,
+.legal ul {
+  margin-top: 0.75rem;
+  color: rgb(var(--ink2));
+  line-height: 1.6;
+}
+.legal ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.legal li + li {
+  margin-top: 0.35rem;
+}

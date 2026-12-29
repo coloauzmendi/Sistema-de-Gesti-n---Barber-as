@@ -5,7 +5,9 @@ import {
   CalendarOff,
   ChevronRight,
   Copy,
+  CreditCard,
   Link2,
+  MessageSquareText,
   Plus,
   Store,
   Trash2,
@@ -23,9 +25,17 @@ import {
   isValidName,
   LIMITS,
   normalizePhoneAR,
+  formatPhone,
   uid,
 } from "../../lib/validate.js";
-import { Avatar, ErrorNote, PRO_COLOR_IDS, Sheet, safePhoto } from "../ui.jsx";
+import {
+  Avatar,
+  ErrorNote,
+  PhotoPicker,
+  PRO_COLOR_IDS,
+  Sheet,
+  safePhoto,
+} from "../ui.jsx";
 import { messages } from "../../lib/links.js";
 import { useStaff } from "./context.js";
 
@@ -142,6 +152,32 @@ export default function SettingsSection() {
               onClick={() => setSheet("recordatorios")}
             />
             <NavRow
+              icon={CreditCard}
+              title="Cobrar señas"
+              detail={
+                s.config.pagos_online
+                  ? `Prendido, con Mercado Pago. ${s.services.filter((x) => Number(x.sena) > 0).length} servicios con seña`
+                  : "Apagado"
+              }
+              onClick={() => setSheet("senas")}
+            />
+            <NavRow
+              icon={MessageSquareText}
+              title="Avisos para vos"
+              detail={
+                s.config.whatsapp_dueno
+                  ? [
+                      s.config.aviso_turno_nuevo && "turnos nuevos",
+                      s.config.resumen_semanal && "resumen del lunes",
+                      s.config.cumple_auto && "cumpleaños",
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "Apagados"
+                  : "Cargá tu WhatsApp para recibirlos"
+              }
+              onClick={() => setSheet("avisos")}
+            />
+            <NavRow
               icon={CalendarOff}
               title="Feriados y días cerrados"
               detail={
@@ -198,6 +234,8 @@ export default function SettingsSection() {
       <ShopSheet open={sheet === "local"} onClose={close} />
       <RulesSheet open={sheet === "reservas"} onClose={close} />
       <RemindersSheet open={sheet === "recordatorios"} onClose={close} />
+      <DepositsSheet open={sheet === "senas"} onClose={close} />
+      <AlertsSheet open={sheet === "avisos"} onClose={close} />
       <ClosingSheet
         open={sheet === "cierre"}
         closures={closures}
@@ -281,6 +319,7 @@ function ServiceSheet({ value, onClose }) {
       descripcion: cleanText(d.descripcion, LIMITS.long),
       duracion_min: int(d.duracion_min, 5, 480),
       precio: int(d.precio, 0, 10000000),
+      sena: Math.min(int(d.sena || 0, 0, 10000000), int(d.precio, 0, 10000000)),
     });
     if (r.ok) onClose();
   };
@@ -356,6 +395,21 @@ function ServiceSheet({ value, onClose }) {
             onChange={(e) => set("descripcion", e.target.value)}
           />
         </Field>
+        <Field label="Seña online (opcional)" id="sv-sn">
+          <input
+            id="sv-sn"
+            className="field num"
+            inputMode="numeric"
+            placeholder="0 = sin seña"
+            value={d.sena || ""}
+            onChange={(e) => set("sena", e.target.value.replace(/\D/g, ""))}
+          />
+          <p className="mt-1 text-[14px] text-ink3">
+            {s.config.pagos_online
+              ? "El cliente la paga con Mercado Pago al reservar. Sirve para servicios largos, como color."
+              : "Se cobra solo si prendés las señas en Editar, Cobrar señas."}
+          </p>
+        </Field>
         <Toggle
           label="Visible en la web"
           checked={d.activo}
@@ -400,7 +454,7 @@ export function ProSheet({ value, onClose }) {
       nombre,
       iniciales: ini,
       especialidad: "",
-      foto: safePhoto(cleanText(d.foto, 80)) || "",
+      foto: safePhoto(d.foto) || "",
       telefono: normalizePhoneAR(d.telefono) || "",
       comision_pct: int(d.comision_pct, 0, 100),
     });
@@ -427,19 +481,12 @@ export function ProSheet({ value, onClose }) {
             onChange={(e) => set("nombre", e.target.value)}
           />
         </Field>
-        <Field
-          label="Foto para la web (archivo en public/img, ej. /img/barbero-juan.webp)"
-          id="pr-f"
-        >
-          <input
-            id="pr-f"
-            className="field"
-            maxLength={80}
-            placeholder="/img/barbero-juan.webp"
-            value={d.foto || ""}
-            onChange={(e) => set("foto", e.target.value)}
-          />
-        </Field>
+        <PhotoPicker
+          label="Foto para la web"
+          folder="barberos"
+          value={d.foto}
+          onChange={(v) => set("foto", v)}
+        />
         <div>
           <div>
             <p className="label">Color (para distinguirlo en la agenda)</p>
@@ -931,5 +978,170 @@ function Toggle({ label, checked, onChange }) {
       />
       {label}
     </label>
+  );
+}
+
+/** Señas online con Mercado Pago: se prende acá y se elige el monto en cada servicio. */
+function DepositsSheet({ open, onClose }) {
+  const s = useStaff();
+  const [d, set] = useDraft(open ? s.config : null);
+  const saveCfg = useConfigSave(onClose);
+  if (!d) return null;
+  const withSena = s.services.filter((x) => Number(x.sena) > 0);
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Cobrar señas"
+      footer={
+        <button
+          type="button"
+          className="btn btn-primary w-full"
+          onClick={() =>
+            saveCfg({
+              pagos_online: Boolean(d.pagos_online),
+              sena_minutos: [10, 15, 20, 30].includes(Number(d.sena_minutos))
+                ? Number(d.sena_minutos)
+                : 15,
+            })
+          }
+        >
+          Guardar
+        </button>
+      }
+    >
+      <div className="space-y-5">
+        <p className="text-ink2">
+          En los servicios que elijas, el cliente paga una seña con Mercado Pago
+          para confirmar el turno. Si no viene, la seña queda para vos. Si
+          cancela a tiempo, se le devuelve sola.
+        </p>
+        <Toggle
+          label="Pedir seña en los servicios que la tengan"
+          checked={d.pagos_online}
+          onChange={(v) => set("pagos_online", v)}
+        />
+        <div>
+          <p className="label">Tiempo para pagarla</p>
+          <div className="grid grid-cols-4 gap-2">
+            {[10, 15, 20, 30].map((m) => (
+              <button
+                key={m}
+                type="button"
+                className="chip justify-center"
+                aria-pressed={Number(d.sena_minutos || 15) === m}
+                onClick={() => set("sena_minutos", m)}
+              >
+                {m} min
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-[14px] text-ink3">
+            Si no la paga en ese tiempo, el horario se libera solo.
+          </p>
+        </div>
+        <div>
+          <p className="label">Servicios con seña</p>
+          {withSena.length ? (
+            <ul className="divide-y divide-line rounded-card border border-line">
+              {withSena.map((x) => (
+                <li
+                  key={x.id}
+                  className="flex justify-between gap-3 px-4 py-2.5"
+                >
+                  <span>{x.nombre}</span>
+                  <span className="num font-semibold">{formatARS(x.sena)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[15px] text-ink3">
+              Ninguno todavía. Abrí un servicio y poné el monto en &quot;Seña
+              online&quot;.
+            </p>
+          )}
+        </div>
+        <p className="text-[14px] text-ink3">
+          {mode === "demo"
+            ? "En la demo el pago es simulado: no sale plata de ningún lado."
+            : "Necesita la cuenta de Mercado Pago del local conectada en el servidor (ver docs/PAGOS.md)."}
+        </p>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Avisos al dueño por WhatsApp: turno nuevo, resumen del lunes y saludo de cumpleaños. */
+function AlertsSheet({ open, onClose }) {
+  const s = useStaff();
+  const [d, set] = useDraft(open ? s.config : null);
+  const [err, setErr] = useState("");
+  const saveCfg = useConfigSave(onClose);
+  if (!d) return null;
+  const save = () => {
+    const raw = String(
+      d.whatsapp_dueno_txt ?? formatPhone(d.whatsapp_dueno || ""),
+    ).trim();
+    const wa = raw ? normalizePhoneAR(raw) : "";
+    if (raw && !wa)
+      return setErr("Revisá tu WhatsApp: con código de área, sin 0 ni 15.");
+    saveCfg({
+      whatsapp_dueno: wa || "",
+      aviso_turno_nuevo: Boolean(d.aviso_turno_nuevo),
+      resumen_semanal: Boolean(d.resumen_semanal),
+      cumple_auto: Boolean(d.cumple_auto),
+    });
+  };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Avisos para vos"
+      footer={
+        <button type="button" className="btn btn-primary w-full" onClick={save}>
+          Guardar
+        </button>
+      }
+    >
+      <div className="space-y-5">
+        <p className="text-ink2">
+          Te llegan a tu WhatsApp, sin abrir la agenda.
+        </p>
+        <Field label="Tu WhatsApp personal" id="al-wa">
+          <input
+            id="al-wa"
+            className="field num"
+            inputMode="tel"
+            placeholder="341 555 1234"
+            value={d.whatsapp_dueno_txt ?? formatPhone(d.whatsapp_dueno || "")}
+            onChange={(e) => set("whatsapp_dueno_txt", e.target.value)}
+          />
+          <p className="mt-1 text-[14px] text-ink3">
+            Tiene que ser otro número que el del local.
+          </p>
+        </Field>
+        <Toggle
+          label="Avisarme cada turno nuevo que sacan por la web"
+          checked={d.aviso_turno_nuevo}
+          onChange={(v) => set("aviso_turno_nuevo", v)}
+        />
+        <Toggle
+          label="Mandarme el resumen de la semana los lunes"
+          checked={d.resumen_semanal}
+          onChange={(v) => set("resumen_semanal", v)}
+        />
+        <Toggle
+          label="Saludar solo a los clientes en su cumpleaños"
+          checked={d.cumple_auto}
+          onChange={(v) => set("cumple_auto", v)}
+        />
+        <ErrorNote>{err}</ErrorNote>
+        <p className="text-[14px] text-ink3">
+          {mode === "demo"
+            ? "En la demo no sale ningún mensaje."
+            : "Salen desde el WhatsApp Business del local, configurado en el servidor (ver docs/RECORDATORIOS.md)."}
+        </p>
+      </div>
+    </Sheet>
   );
 }

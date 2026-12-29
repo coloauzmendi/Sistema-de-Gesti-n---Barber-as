@@ -3,6 +3,7 @@
 //    en el servidor; el equipo entra con Supabase Auth y lo protege RLS.
 //  - Demo local: todo en este navegador, con las MISMAS reglas de validación.
 import { isSupabaseEnabled, supabase } from "./supabase.js";
+import { blobToDataUrl, toWebp } from "./photo.js";
 import { buildSeedState, DEMO_STAFF } from "../data/seed.js";
 import {
   buildBusy,
@@ -37,6 +38,13 @@ const ok = (data) => ({ ok: true, data });
 const fail = (error) => ({ ok: false, error });
 
 // Mensajes de error para personas, sin filtrar detalles internos de la base.
+const strongPassword = (p) =>
+  typeof p === "string" &&
+  p.length >= 10 &&
+  p.length <= 72 &&
+  /[a-zA-Z]/.test(p) &&
+  /\d/.test(p);
+
 function friendly(err) {
   const msg = String(err?.message || err || "");
   if (/no_solapamiento|ocupado|23P01/i.test(msg))
@@ -81,7 +89,7 @@ const normBlock = (k) => ({
 /* ------------------------------------------------------------------ */
 /* Demo local                                                          */
 /* ------------------------------------------------------------------ */
-const KEY = "agenda_demo_v11";
+const KEY = "agenda_demo_v12";
 let memory = null;
 
 function db() {
@@ -131,7 +139,8 @@ function publicSnapshot(state) {
     config: state.config,
     services: state.services
       .filter((s) => s.activo)
-      .sort((a, b) => a.orden - b.orden),
+      .sort((a, b) => a.orden - b.orden)
+      .map((s) => ({ ...s, sena: state.config.pagos_online ? Number(s.sena) || 0 : 0 })),
     barbers: state.barbers
       .filter((b) => b.activo)
       .sort((a, b) => a.orden - b.orden)
@@ -263,6 +272,9 @@ const publicView = (b) => ({
   duracion_min: b.duracion_min,
   precio: b.precio,
   estado: b.estado,
+  sena_monto: b.sena_monto || 0,
+  sena_estado: b.sena_estado || null,
+  sena_vence: b.sena_vence || null,
 });
 
 const demo = {
@@ -304,6 +316,13 @@ const demo = {
       recordado_en: null,
       creado_en: new Date().toISOString(),
     };
+    // Seña online (igual que en la base): el horario queda tomado unos minutos hasta pagar
+    const sena = state.config.pagos_online ? Math.min(Number(service.sena) || 0, service.precio) : 0;
+    if (sena > 0) {
+      booking.sena_monto = sena;
+      booking.sena_estado = "pendiente";
+      booking.sena_vence = new Date(Date.now() + (Number(state.config.sena_minutos) || 15) * 60000).toISOString();
+    }
     state.bookings.push(booking);
     // Cumpleaños: se guarda la primera vez y no se pisa nunca
     const cumple = cleanBirthday(input.cumple);
@@ -315,6 +334,17 @@ const demo = {
     }
     persist();
     return ok(publicView(booking));
+  },
+  // Demo: el pago con Mercado Pago se simula (no sale plata de ningún lado)
+  async startPayment(code) {
+    await pause();
+    const state = db();
+    const b = state.bookings.find((x) => x.codigo === code);
+    if (!b || b.sena_estado !== "pendiente") return fail("Este turno ya no tiene una seña para pagar.");
+    b.sena_estado = "pagada";
+    b.sena_pago_id = String(Date.now());
+    persist();
+    return ok({ demo: true });
   },
 
   async lookup(code, phone) {
@@ -464,7 +494,52 @@ const demo = {
   async loadStaff() {
     await pause();
     const s = db();
+    if (!s.accesos)
+      s.accesos = DEMO_STAFF.filter((u) => u.barbero_id).map((u) => ({
+        id: u.id,
+        barbero_id: u.barbero_id,
+        rol: u.rol,
+        email: u.email,
+      }));
     return ok({ ...s });
+  },
+  // Accesos del equipo: en la demo se simulan; en producción los crea la función "equipo".
+  async manageAccess({ accion, barbero_id, email, clave }) {
+    await pause();
+    const state = db();
+    state.accesos = state.accesos || [];
+    const has = state.accesos.find((a) => a.barbero_id === barbero_id);
+    if (accion === "crear") {
+      if (has) return fail("Ese barbero ya tiene acceso.");
+      if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(String(email || "")))
+        return fail("Revisá el correo.");
+      if (!strongPassword(clave))
+        return fail(
+          "La contraseña tiene que tener al menos 10 caracteres, con letras y números.",
+        );
+      state.accesos.push({
+        id: uid("usr"),
+        barbero_id,
+        rol: "barbero",
+        email: email.trim().toLowerCase(),
+      });
+    } else if (accion === "clave") {
+      if (!strongPassword(clave))
+        return fail(
+          "La contraseña tiene que tener al menos 10 caracteres, con letras y números.",
+        );
+    } else if (accion === "quitar") {
+      state.accesos = state.accesos.filter((a) => a.barbero_id !== barbero_id);
+    }
+    persist();
+    return ok(true);
+  },
+  async sendPasswordReset() {
+    await pause();
+    return ok(true);
+  },
+  async setPassword() {
+    return ok(true);
   },
   async createBooking(b) {
     const state = db();
@@ -585,6 +660,16 @@ const demo = {
     db().blocks.push(row);
     persist();
     return ok(row);
+  },
+  async uploadPhoto(file, folder) {
+    if (!["barberos", "productos"].includes(folder))
+      return fail("No se pudo subir la foto.");
+    try {
+      // En la demo la foto queda guardada en este navegador
+      return ok(await blobToDataUrl(await toWebp(file, 600)));
+    } catch (e) {
+      return fail(e.message || "No se pudo subir la foto.");
+    }
   },
   async deleteBooking(id) {
     const state = db();
@@ -745,15 +830,32 @@ const cloud = {
       }),
     );
   },
+  async startPayment(code, phone) {
+    const { data, error } = await supabase.functions.invoke("pagos", {
+      body: { accion: "crear", codigo: normalizeCode(code), telefono: normalizePhoneAR(phone) },
+    });
+    if (error) {
+      let msg = "";
+      try {
+        msg = (await error.context?.json())?.error || "";
+      } catch {
+        /* sin cuerpo */
+      }
+      return fail(msg || "No se pudo abrir Mercado Pago. Probá de nuevo.");
+    }
+    const url = String(data?.url || "");
+    // Solo se sale de la web hacia Mercado Pago, nunca a otra dirección
+    if (!/^https:\/\/(www\.)?mercadopago\.com(\.ar)?\//.test(url))
+      return fail("No se pudo abrir Mercado Pago. Probá de nuevo.");
+    return ok({ url });
+  },
   async lookupByName(nombre, mine) {
     const r = await rpc("publico_buscar_por_nombre", {
       p_nombre: cleanText(nombre, LIMITS.name),
-      p_mios: (mine || [])
-        .slice(0, 10)
-        .map((m) => ({
-          codigo: normalizeCode(m.codigo),
-          telefono: normalizePhoneAR(m.telefono),
-        })),
+      p_mios: (mine || []).slice(0, 10).map((m) => ({
+        codigo: normalizeCode(m.codigo),
+        telefono: normalizePhoneAR(m.telefono),
+      })),
     });
     if (!r.ok) return r;
     return ok((r.data || []).map(normRow));
@@ -848,6 +950,7 @@ const cloud = {
       supabase.from("abonados").select("*").order("nombre"),
       supabase.from("pagos_abono").select("*").gte("fecha", since),
       supabase.from("ventas").select("*").gte("fecha", since),
+      supabase.from("perfiles").select("id, barbero_id, rol"),
     ]);
     const err = [cfg, srv, brb, blk, trn, fch, esp, prd, ...adm].find(
       (r) => r.error,
@@ -867,7 +970,61 @@ const cloud = {
       abonados: adm[2].data,
       pagos_abono: adm[3].data,
       ventas: adm[4].data,
+      accesos: adm[5].data.filter((p) => p.rol === "barbero"),
     });
+  },
+  async manageAccess(body) {
+    const { data, error } = await supabase.functions.invoke("equipo", { body });
+    if (error) {
+      let msg = "";
+      try {
+        msg = (await error.context?.json())?.error || "";
+      } catch {
+        /* sin cuerpo */
+      }
+      return fail(
+        msg ||
+          "No se pudo. Revisá que la función equipo esté publicada en Supabase.",
+      );
+    }
+    return ok(data);
+  },
+  async sendPasswordReset(email) {
+    if (rateLimited("reset", 3, 10 * 60000))
+      return fail(
+        "Ya te mandamos el correo. Esperá unos minutos antes de pedir otro.",
+      );
+    // La respuesta es la misma exista o no el correo: no deja averiguar quién tiene cuenta
+    await supabase.auth.resetPasswordForEmail(
+      cleanText(email, LIMITS.email).toLowerCase(),
+      {
+        redirectTo: `${window.location.origin}/?recuperar=1`,
+      },
+    );
+    return ok(true);
+  },
+  async setPassword(password) {
+    if (!strongPassword(password))
+      return fail(
+        "La contraseña tiene que tener al menos 10 caracteres, con letras y números.",
+      );
+    // El link del correo trae un token de un solo uso (sirve aunque se abra en otro celular)
+    const q = new URLSearchParams(window.location.search);
+    const tokenHash = q.get("token_hash");
+    const { data: cur } = await supabase.auth.getSession();
+    if (!cur.session && tokenHash) {
+      const { error: vErr } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash.slice(0, 200),
+        type: "recovery",
+      });
+      if (vErr) return fail("El link venció o ya se usó. Pedí uno nuevo.");
+    } else if (!cur.session) {
+      return fail("El link venció o ya se usó. Pedí uno nuevo.");
+    }
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error)
+      return fail(friendly(error) || "No se pudo cambiar la contraseña.");
+    return ok(true);
   },
   async saveRow(table, row) {
     if (!TABLES.includes(table)) return fail("No se pudo guardar.");
@@ -906,6 +1063,26 @@ const cloud = {
   async createBlock(k) {
     const { id: _i, ...row } = k;
     return run(supabase.from("bloqueos").insert(row).select().single());
+  },
+  async uploadPhoto(file, folder) {
+    if (!["barberos", "productos"].includes(folder))
+      return fail("No se pudo subir la foto.");
+    let blob;
+    try {
+      blob = await toWebp(file);
+    } catch (e) {
+      return fail(e.message || "No se pudo subir la foto.");
+    }
+    const path = `${folder}/${crypto.randomUUID().replace(/-/g, "")}.webp`;
+    const { error } = await supabase.storage
+      .from("fotos")
+      .upload(path, blob, {
+        contentType: "image/webp",
+        cacheControl: "31536000",
+        upsert: false,
+      });
+    if (error) return fail("No se pudo subir la foto. Probá de nuevo.");
+    return ok(supabase.storage.from("fotos").getPublicUrl(path).data.publicUrl);
   },
   async deleteBooking(id) {
     return run(supabase.from("turnos").delete().eq("id", id));

@@ -4,6 +4,9 @@
 //  1. Recordatorio de turno, con los botones "Voy" y "No puedo" (las respuestas
 //     las recibe la función whatsapp).
 //  2. Pedido de reseña en Google, 90 minutos después de cobrar.
+//  3. Aviso al dueño por cada turno nuevo que se saca por la web.
+//  4. Resumen de la semana al dueño, los lunes desde las 9.
+//  5. Saludo de cumpleaños a los clientes, desde las 10.
 //
 // Secretos (se cargan con `supabase secrets set`, NUNCA en variables VITE_*):
 //   CRON_SECRET          clave larga al azar que comparte con el cron
@@ -11,6 +14,10 @@
 //   WHATSAPP_PHONE_ID    id del número de WhatsApp Business del local
 //   WHATSAPP_TEMPLATE    plantilla del recordatorio (por defecto: recordatorio_turno)
 //   WHATSAPP_TEMPLATE_RESENA  plantilla del pedido de reseña (por defecto: pedido_resena)
+//   WHATSAPP_TEMPLATE_AVISO    aviso al dueño de un turno nuevo (por defecto: aviso_turno_nuevo)
+//   WHATSAPP_TEMPLATE_RESUMEN  resumen semanal al dueño (por defecto: resumen_semanal)
+//   WHATSAPP_TEMPLATE_CUMPLE   saludo de cumpleaños (por defecto: saludo_cumple)
+//   SITIO_URL            dirección de la web, para el link del saludo de cumpleaños
 //   WHATSAPP_LANG        idioma de la plantilla (por defecto: es_AR)
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY los pone Supabase solo.
 
@@ -44,6 +51,13 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 type Resena = { turno_id: string; nombre: string; telefono: string; negocio: string; link: string };
+type Nuevo = { telefono: string; cliente: string; servicio: string; fecha: string; hora: string; barbero: string };
+type Resumen = { telefono: string; negocio: string; facturado: number; atendidos: number; no_vinieron: number; gastos: number };
+type Cumple = { telefono: string; nombre: string; negocio: string };
+
+// Los parámetros de una plantilla no pueden tener saltos de línea ni ser larguísimos
+const corto = (s: string) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+const pesos = (n: number) => "$ " + Math.round(Number(n) || 0).toLocaleString("es-AR");
 
 const texto = (values: string[]) => values.map((text) => ({ type: "text", text }));
 
@@ -120,6 +134,46 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Aviso al dueño por cada turno nuevo (si cargó su WhatsApp y lo dejó prendido)
+  let avisos = 0;
+  const nuevos = await db.rpc("_turnos_nuevos_dueno");
+  for (const n of (nuevos.data ?? []) as Nuevo[]) {
+    try {
+      const ok = await plantilla(n.telefono, env("WHATSAPP_TEMPLATE_AVISO", "aviso_turno_nuevo"), [
+        { type: "body", parameters: texto([corto(n.cliente), corto(n.servicio), n.fecha, n.hora, corto(n.barbero) || "el local"]) },
+      ]);
+      if (ok) avisos++;
+    } catch {
+      /* sigue */
+    }
+  }
+
+  // Resumen de la semana pasada, una vez por semana
+  const resumen = await db.rpc("_resumen_semanal");
+  for (const r of (resumen.data ?? []) as Resumen[]) {
+    try {
+      await plantilla(r.telefono, env("WHATSAPP_TEMPLATE_RESUMEN", "resumen_semanal"), [
+        { type: "body", parameters: texto([r.negocio, pesos(r.facturado), String(r.atendidos), String(r.no_vinieron), pesos(r.gastos)]) },
+      ]);
+    } catch {
+      /* el lunes que viene sale el próximo */
+    }
+  }
+
+  // Saludo de cumpleaños, una vez por año por cliente
+  let cumples = 0;
+  const hoy = await db.rpc("_cumples_de_hoy");
+  for (const c of (hoy.data ?? []) as Cumple[]) {
+    try {
+      const ok = await plantilla(c.telefono, env("WHATSAPP_TEMPLATE_CUMPLE", "saludo_cumple"), [
+        { type: "body", parameters: texto([primerNombre(c.nombre) || "¡Hola", c.negocio, env("SITIO_URL") || "nuestra web"]) },
+      ]);
+      if (ok) cumples++;
+    } catch {
+      /* sigue */
+    }
+  }
+
   // Sin datos de clientes en la respuesta ni en los registros
-  return json({ enviados, fallidos, resenas });
+  return json({ enviados, fallidos, resenas, avisos, cumples });
 });

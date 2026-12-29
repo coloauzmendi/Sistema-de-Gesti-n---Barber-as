@@ -1,99 +1,120 @@
 # Mensajes automáticos por WhatsApp
 
-Tres mensajes salen solos: el **recordatorio** antes del turno (con botones "Voy" y "No puedo"), el aviso a la **lista de espera** cuando alguien libera su horario y el **pedido de reseña en Google** después de cobrar.
+Salen solos, sin que nadie del local toque nada:
 
-## Recordatorios
+| Mensaje | A quién | Cuándo | Plantilla |
+| --- | --- | --- | --- |
+| Recordatorio, con botones "Voy" y "No puedo" | Cliente | 1 hora antes (se elige en Editar) | `recordatorio_turno` |
+| Se liberó un horario | Primero de la lista de espera | Cuando alguien cancela | `turno_liberado` |
+| Pedido de reseña en Google | Cliente | 90 min después del turno, como mucho cada 4 meses | `pedido_resena` |
+| Saludo de cumpleaños | Cliente | El día del cumple, desde las 10 | `saludo_cumple` |
+| Turno nuevo | Dueño | Apenas alguien reserva por la web | `aviso_turno_nuevo` |
+| Resumen de la semana | Dueño | Los lunes desde las 9 | `resumen_semanal` |
 
-Cada cliente que reservó con su WhatsApp recibe un mensaje antes del turno (por defecto, 1 hora antes). Nadie del local tiene que mandarlo. Se prende, se apaga y se elige cuánto antes desde **Editar → Recordatorios por WhatsApp**.
+Se prenden y apagan desde **Editar → Recordatorios por WhatsApp** y **Editar → Avisos para vos**. En la demo no sale ningún mensaje.
 
-En la demo el envío es simulado: el turno se marca como "Avisado" en la agenda, pero no sale ningún mensaje. Los pedidos de reseña también se simulan; las respuestas "Voy"/"No puedo" no (en la demo hay un turno de ejemplo que ya dice "Viene").
+## Lo que tenés que hacer vos (una sola vez)
 
-## Cómo funciona
+Son cuentas a tu nombre, con tu documento y tu tarjeta: no las puedo crear yo.
 
-1. Cada 5 minutos, un cron de la base de datos llama a la función `recordatorios` (`supabase/functions/recordatorios`).
-2. La función le pide a la base los turnos que empiezan dentro del tiempo elegido y todavía no fueron avisados. La base los marca como avisados en la misma operación, así un mensaje nunca sale dos veces.
-3. Les manda a cada cliente la plantilla aprobada por WhatsApp Business. Si WhatsApp rechaza un envío, el turno vuelve a quedar sin avisar y se reintenta en la próxima pasada.
+1. **Un número nuevo solo para esto.** Un chip barato sirve. No puede estar usándose en la app de WhatsApp del celular (si lo está, hay que borrar esa cuenta antes). Tiene que poder recibir un SMS o una llamada una vez.
+2. **Cuenta de Meta Business:** en business.facebook.com, creá el negocio con tu Facebook. Después, en *Configuración del negocio → Centro de seguridad*, pedí la **verificación del negocio** con tu CUIT o constancia de monotributo. Tarda de 1 a 5 días. Sin verificar se puede mandar a 250 personas por día, alcanza para probar.
+3. **La app:** en developers.facebook.com → *Mis apps → Crear app → Empresa*, agregá el producto **WhatsApp** y elegí tu negocio. En *WhatsApp → Configuración de la API*, agregá el número nuevo y verificalo.
+4. **Medio de pago:** en *WhatsApp Manager → Configuración → Métodos de pago*, una tarjeta.
+5. **Token permanente:** en *Configuración del negocio → Usuarios del sistema*, creá un usuario "Agenda" con rol Administrador, asignale la app y la cuenta de WhatsApp con control total, y tocá **Generar token** con `whatsapp_business_messaging` y `whatsapp_business_management`, sin vencimiento.
+6. **Las 6 plantillas** de abajo, en *WhatsApp Manager → Plantillas de mensajes → Crear*. Meta las aprueba en minutos u horas.
 
-No se avisa a quien reservó cuando ya faltaba menos que ese tiempo, ni a los turnos cancelados o sin WhatsApp.
+Con eso cargás tres datos como secretos de Supabase (comandos más abajo): el **token**, el **Phone number ID** (pantalla de Configuración de la API) y el **App secret** (en la app: *Configuración → Básica*). Nunca van en el código ni en Vercel.
 
-## Qué hace falta
+## Cuánto cuesta, y por qué no conviene lo "gratis"
 
-- Una cuenta de **WhatsApp Business Platform (Cloud API)** de Meta, con un número propio del local. No puede ser el mismo número que se usa en la app común de WhatsApp Business del celular, salvo que se migre.
-- Una **plantilla de mensaje aprobada** por Meta, categoría *Utilidad*. Meta cobra por cada conversación de utilidad iniciada; el precio para Argentina está en la página de precios de WhatsApp Business.
+Meta cobra **cada mensaje que sale con plantilla**, según la categoría:
 
-### La plantilla
+- **Utilidad** (recordatorio, lista de espera, avisos al dueño): unos centavos de dólar cada uno. Si esa persona le escribió al número en las últimas 24 h, es **gratis**.
+- **Marketing** (reseña, cumpleaños): un poco más caro.
+- **Contestar** cuando el cliente escribe primero: gratis.
 
-Nombre: `recordatorio_turno`, idioma: español (Argentina) `es_AR`, categoría: Utilidad. Texto:
+Una barbería con 400 turnos por mes gasta, más o menos, lo que sale un corte. Los precios exactos para Argentina están en la página *Pricing* de WhatsApp Business Platform. Lo recomendable: **incluirlo en tu abono** y usar una sola cuenta de Meta tuya para todos los locales, con un número por local.
 
+Lo que usaste en otro proyecto sin pagar seguramente era una de estas dos cosas:
+
+- **Links `wa.me`:** el mensaje se arma solo, pero alguien tiene que tocar "Enviar". La app ya los usa en todos los botones de WhatsApp del panel. Gratis, pero no automático.
+- **Una API no oficial** (las que conectan un WhatsApp común escaneando un QR): van contra las reglas de WhatsApp, y el número suele quedar **bloqueado para siempre** cuando manda mensajes automáticos a mucha gente. Para un producto que le vendés a un negocio, no vale el riesgo.
+
+## Las plantillas
+
+Idioma **español (Argentina)**. Copiá el nombre y el texto tal cual; Meta pide un ejemplo para cada `{{n}}`.
+
+**`recordatorio_turno`** · Utilidad · dos botones de respuesta rápida, en este orden: `Voy` y `No puedo`
 ```
 Hola {{1}}! Te esperamos {{2}} en {{3}}, a las {{4}}, para tu {{5}}. ¿Venís?
 ```
+Ejemplo: Tomás · en 1 hora · HairStyle Barbería · 17:30 · corte clásico
 
-Variables, en orden: nombre del cliente, "en 1 hora", nombre del local, hora del turno y servicio. Agregale **dos botones de respuesta rápida**, en este orden: `Voy` y `No puedo`.
-
-### Las otras dos plantillas
-
-`turno_liberado` (Utilidad, es_AR), para el primero de la lista de espera de ese día:
-
+**`turno_liberado`** · Utilidad
 ```
 Hola {{1}}! Se liberó un horario el {{2}} a las {{3}} en {{4}}. Si lo querés, reservalo acá: {{5}}
 ```
+Ejemplo: Tomás · jueves 31 · 18:00 · HairStyle Barbería · https://sistemadegestionbarberias.vercel.app
 
-`pedido_resena` (Marketing, es_AR), 90 minutos después de cobrar, como mucho una vez cada 4 meses por cliente:
-
+**`pedido_resena`** · Marketing
 ```
 Gracias por venir, {{1}}! Si te gustó cómo te atendimos en {{2}}, nos ayuda un montón que lo cuentes en Google: {{3}}
 ```
+Ejemplo: Tomás · HairStyle Barbería · https://g.page/r/xxxx/review
 
-## Qué pasa con cada botón
+**`saludo_cumple`** · Marketing
+```
+¡Feliz cumple, {{1}}! Que lo pases bárbaro. Te esperamos en {{2}} cuando quieras: {{3}}
+```
+Ejemplo: Tomás · HairStyle Barbería · https://sistemadegestionbarberias.vercel.app
 
-- **Voy:** el turno queda confirmado y en la agenda aparece "Viene". Al cliente le llega "¡Genial! Te esperamos".
-- **No puedo:** el turno se cancela, el horario queda libre y se le avisa al primero de la lista de espera de ese día con `turno_liberado`.
+**`aviso_turno_nuevo`** · Utilidad
+```
+Nuevo turno: {{1}}, {{2}}, el {{3}} a las {{4}}, con {{5}}.
+```
+Ejemplo: Tomás Pérez · Corte clásico · jue 31/12 · 17:30 · Marcos
 
-La base comprueba que quien toca el botón sea el mismo WhatsApp del turno, así nadie puede cancelar turnos ajenos.
+**`resumen_semanal`** · Utilidad
+```
+Semana de {{1}}: facturaste {{2}}, atendiste {{3}} turnos y {{4}} no vinieron. Gastos cargados: {{5}}.
+```
+Ejemplo: HairStyle Barbería · $ 845.000 · 62 · 3 · $ 120.000
 
-## Pasos para activarlo
+## Los botones del recordatorio
 
-1. Ejecutá `supabase/schema.sql` actualizado (agrega los campos y las funciones internas).
-2. Publicá las dos funciones:
-   ```
-   supabase functions deploy recordatorios --no-verify-jwt
-   supabase functions deploy whatsapp --no-verify-jwt
-   ```
-   Van sin JWT porque las llaman el cron y Meta, no un usuario: `recordatorios` la protege la clave `CRON_SECRET` y `whatsapp` la firma de Meta.
-3. Cargá los secretos (nunca en el `.env` del sitio ni en variables `VITE_`):
-   ```
-   supabase secrets set CRON_SECRET=<clave al azar de 40 caracteres o más>
-   supabase secrets set WHATSAPP_TOKEN=<token permanente de Meta>
-   supabase secrets set WHATSAPP_PHONE_ID=<id del número>
-   supabase secrets set WHATSAPP_APP_SECRET=<clave secreta de la app de Meta>
-   supabase secrets set WHATSAPP_VERIFY_TOKEN=<otra clave al azar>
-   supabase secrets set SITIO_URL=https://<tu-web>
-   ```
-4. En Meta (WhatsApp → Configuración → Webhook) poné como URL `https://<tu-proyecto>.supabase.co/functions/v1/whatsapp`, como token de verificación el mismo `WHATSAPP_VERIFY_TOKEN`, y suscribite al campo `messages`.
-5. En el SQL Editor, guardá los datos del cron en el Vault y programalo. Activá antes las extensiones `pg_cron` y `pg_net` en Database → Extensions.
-   ```sql
-   select vault.create_secret('https://<tu-proyecto>.supabase.co/functions/v1/recordatorios', 'recordatorios_url');
-   select vault.create_secret('<la misma CRON_SECRET>', 'cron_secret');
+- **Voy:** el turno sigue en pie y al cliente le llega "¡Genial! Te esperamos".
+- **No puedo:** el turno se cancela, el horario queda libre y se le avisa al primero de la lista de espera de ese día.
 
-   select cron.schedule('recordatorios-whatsapp', '*/5 * * * *', $$
-     select net.http_post(
-       url := (select decrypted_secret from vault.decrypted_secrets where name = 'recordatorios_url'),
-       headers := jsonb_build_object(
-         'Content-Type', 'application/json',
-         'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')
-       ),
-       body := '{}'::jsonb
-     );
-   $$);
-   ```
+La base comprueba que quien toca el botón sea el mismo WhatsApp del turno: nadie puede cancelar turnos ajenos.
+
+## Activarlo
+
+Desde la carpeta del proyecto, en la terminal de VS Code:
+
+```
+npx supabase login
+npx supabase link --project-ref <id-de-tu-proyecto>
+npx supabase functions deploy recordatorios --no-verify-jwt
+npx supabase functions deploy whatsapp --no-verify-jwt
+
+npx supabase secrets set WHATSAPP_TOKEN=<token permanente>
+npx supabase secrets set WHATSAPP_PHONE_ID=<phone number id>
+npx supabase secrets set WHATSAPP_APP_SECRET=<app secret>
+npx supabase secrets set WHATSAPP_VERIFY_TOKEN=<una clave al azar>
+```
+
+(`CRON_SECRET` y `SITIO_URL` se cargan en [LANZAMIENTO.md](LANZAMIENTO.md), paso 3.)
+
+En Meta, *WhatsApp → Configuración → Webhook*: URL `https://<id-de-tu-proyecto>.supabase.co/functions/v1/whatsapp`, como token de verificación el mismo `WHATSAPP_VERIFY_TOKEN`, y suscribite al campo `messages`.
 
 ## Seguridad
 
 - El token de Meta y la clave `service_role` viven solo en el servidor de Supabase. El navegador nunca los ve.
-- Las dos funciones de la base que marcan y desmarcan los avisos solo las puede ejecutar `service_role`. Ni el público ni el equipo pueden llamarlas.
-- `whatsapp` rechaza todo llamado que no tenga la firma de Meta (HMAC-SHA256 con la clave secreta de la app, comparada en tiempo constante), y solo acepta botones con el formato esperado.
-- `recordatorios` rechaza cualquier llamado sin la clave del cron, comparándola en tiempo constante, y solo manda a números argentinos válidos.
-- La respuesta y los registros no incluyen nombres ni teléfonos de clientes.
+- Las funciones de la base que eligen a quién mandar solo las puede ejecutar `service_role`.
+- `whatsapp` rechaza todo llamado sin la firma de Meta (HMAC-SHA256, comparada en tiempo constante).
+- `recordatorios` rechaza todo llamado sin la clave del cron y solo manda a números argentinos válidos.
+- Cada mensaje se marca como enviado en la misma operación que lo elige: nunca sale dos veces.
+- Las respuestas y los registros no incluyen nombres ni teléfonos.
 
-**No probado todavía:** esto no se ejecutó contra un Supabase ni una cuenta de Meta reales. Al activarlo, conviene hacer una reserva de prueba para dentro de 70 minutos con tu propio número, revisar que llegue y tocar los dos botones.
+**Sin probar contra Meta todavía.** Cuando lo actives, sacá un turno para dentro de 70 minutos con tu número y revisá que lleguen el aviso de turno nuevo y el recordatorio, y que anden los dos botones.

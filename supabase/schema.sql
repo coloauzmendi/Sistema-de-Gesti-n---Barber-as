@@ -205,6 +205,22 @@ create table if not exists public.clientes (
 alter table public.clientes add column if not exists cumple text
   check (cumple is null or cumple ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
 
+-- Señas con Mercado Pago, avisos al dueño y saludo de cumpleaños (columnas nuevas)
+alter table public.configuracion add column if not exists pagos_online boolean not null default false;
+alter table public.configuracion add column if not exists sena_minutos integer not null default 15 check (sena_minutos between 5 and 60);
+alter table public.configuracion add column if not exists whatsapp_dueno text not null default '' check (whatsapp_dueno ~ '^(549[0-9]{10})?$');
+alter table public.configuracion add column if not exists aviso_turno_nuevo boolean not null default true;
+alter table public.configuracion add column if not exists resumen_semanal boolean not null default true;
+alter table public.configuracion add column if not exists cumple_auto boolean not null default true;
+alter table public.configuracion add column if not exists resumen_enviado date;
+alter table public.servicios add column if not exists sena integer not null default 0 check (sena between 0 and 10000000);
+alter table public.turnos add column if not exists sena_monto integer not null default 0 check (sena_monto between 0 and 10000000);
+alter table public.turnos add column if not exists sena_estado text check (sena_estado in ('pendiente', 'pagada', 'vencida', 'devolver', 'devuelta'));
+alter table public.turnos add column if not exists sena_pago_id text check (sena_pago_id ~ '^[0-9]{1,30}$');
+alter table public.turnos add column if not exists sena_vence timestamptz;
+alter table public.turnos add column if not exists dueno_avisado_en timestamptz;
+alter table public.clientes add column if not exists cumple_saludado integer check (cumple_saludado between 2000 and 2200);
+
 create table if not exists public.lista_espera (
   id text primary key default ('esp-' || gen_random_uuid()),
   cliente_nombre text not null check (char_length(cliente_nombre) between 2 and 60),
@@ -564,7 +580,8 @@ begin
       'direccion', cfg.direccion, 'ciudad', cfg.ciudad, 'telefono_whatsapp', cfg.telefono_whatsapp,
       'instagram', cfg.instagram, 'alias_pago', cfg.alias_pago, 'texto_local', cfg.texto_local, 'horario_texto', cfg.horario_texto,
       'intervalo_minutos', cfg.intervalo_minutos, 'antelacion_min_horas', cfg.antelacion_min_horas,
-      'cancelacion_min_horas', cfg.cancelacion_min_horas, 'dias_max_reserva', cfg.dias_max_reserva),
+      'cancelacion_min_horas', cfg.cancelacion_min_horas, 'dias_max_reserva', cfg.dias_max_reserva,
+      'pagos_online', cfg.pagos_online, 'sena_minutos', cfg.sena_minutos),
     'productos', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'descripcion', descripcion, 'precio', precio,
         'foto', foto, 'hay_stock', stock > 0) order by nombre)
@@ -575,7 +592,8 @@ begin
       from public.planes where activo), '[]'::jsonb),
     'servicios', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'categoria', categoria,
-        'descripcion', descripcion, 'duracion_min', duracion_min, 'precio', precio, 'orden', orden, 'activo', activo) order by orden)
+        'descripcion', descripcion, 'duracion_min', duracion_min, 'precio', precio, 'orden', orden, 'activo', activo,
+        'sena', case when cfg.pagos_online then sena else 0 end) order by orden)
       from public.servicios where activo), '[]'::jsonb),
     'profesionales', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'iniciales', iniciales,
@@ -587,6 +605,7 @@ begin
           'desde', to_char(hora_inicio, 'HH24:MI'), 'hasta', to_char(hora_fin, 'HH24:MI')) as o
         from public.turnos
         where fecha between public._hoy() and hasta and estado not in ('cancelado', 'no_asistio')
+          and not (sena_estado = 'pendiente' and sena_vence < now())
         union all
         select jsonb_build_object('barbero_id', barbero_id, 'fecha', fecha,
           'desde', coalesce(to_char(hora_inicio, 'HH24:MI'), '00:00'), 'hasta', coalesce(to_char(hora_fin, 'HH24:MI'), '23:59'))
@@ -661,7 +680,8 @@ language sql stable set search_path = '' as $$
     'codigo', t.codigo, 'cliente_nombre', t.cliente_nombre, 'servicio_id', t.servicio_id,
     'servicio_nombre', t.servicio_nombre, 'barbero_id', t.barbero_id, 'fecha', t.fecha,
     'hora_inicio', to_char(t.hora_inicio, 'HH24:MI'), 'hora_fin', to_char(t.hora_fin, 'HH24:MI'),
-    'duracion_min', t.duracion_min, 'precio', t.precio, 'estado', t.estado)
+    'duracion_min', t.duracion_min, 'precio', t.precio, 'estado', t.estado,
+    'sena_monto', t.sena_monto, 'sena_estado', t.sena_estado, 'sena_vence', t.sena_vence)
 $$;
 
 drop function if exists public.publico_reservar(text, text, date, time, text, text, text);
@@ -683,6 +703,11 @@ begin
   perform public._limite('reservar:' || p_telefono, 5, interval '1 hour');
   perform public._limite('reservar:global', 60, interval '10 minutes');
 
+  -- Señas sin pagar que ya vencieron: liberan el horario antes de validar este turno
+  update public.turnos set estado = 'cancelado', sena_estado = 'vencida'
+   where sena_estado = 'pendiente' and sena_vence < now() and estado = 'confirmado'
+     and fecha = p_fecha and barbero_id = p_barbero_id;
+
   select * into cfg from public.configuracion where id = 1;
   select * into srv from public.servicios where id = p_servicio_id and activo;
   select * into brb from public.barberos where id = p_barbero_id and activo;
@@ -700,11 +725,16 @@ begin
   loop
     begin
       insert into public.turnos (codigo, cliente_nombre, cliente_telefono, barbero_id, servicio_id, servicio_nombre,
-        fecha, hora_inicio, hora_fin, duracion_min, precio, estado, notas, origen)
+        fecha, hora_inicio, hora_fin, duracion_min, precio, estado, notas, origen,
+        sena_monto, sena_estado, sena_vence)
       values (public._codigo(), btrim(p_nombre), p_telefono, brb.id, srv.id, srv.nombre,
         p_fecha, p_hora, fin, srv.duracion_min, srv.precio,
         'confirmado',
-        btrim(coalesce(p_notas, '')), 'web')
+        btrim(coalesce(p_notas, '')), 'web',
+        -- Seña online: el horario queda tomado unos minutos hasta que se pague
+        case when cfg.pagos_online and srv.sena > 0 then least(srv.sena, srv.precio) else 0 end,
+        case when cfg.pagos_online and srv.sena > 0 then 'pendiente' end,
+        case when cfg.pagos_online and srv.sena > 0 then now() + make_interval(mins => cfg.sena_minutos) end)
       returning * into t;
       exit;
     exception when unique_violation then
@@ -1029,6 +1059,9 @@ begin
   if auth.uid() is not null and not public.es_equipo() then
     return 0;
   end if;
+  -- Señas que no se pagaron a tiempo: el horario se libera
+  update public.turnos set estado = 'cancelado', sena_estado = 'vencida'
+   where sena_estado = 'pendiente' and sena_vence < now() and estado = 'confirmado';
   for r in
     select t.id, t.cliente_telefono, t.fecha, t.precio, t.notas
       from public.turnos t
@@ -1071,6 +1104,231 @@ do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('completar-turnos', '*/5 * * * *', 'select public.completar_turnos_pasados()');
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Fotos que sube el dueño (barberos y productos)
+-- ---------------------------------------------------------------------
+-- Carpeta pública "fotos": cualquiera puede VER las fotos (salen en la web), pero solo el
+-- dueño puede subir, cambiar o borrar. Solo WebP de hasta 1 MB (la app las achica antes).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('fotos', 'fotos', true, 1048576, array['image/webp'])
+on conflict (id) do update set public = true, file_size_limit = 1048576, allowed_mime_types = array['image/webp'];
+
+drop policy if exists fotos_subir on storage.objects;
+create policy fotos_subir on storage.objects for insert to authenticated
+  with check (bucket_id = 'fotos' and public.es_admin()
+              and (storage.foldername(name))[1] in ('barberos', 'productos'));
+drop policy if exists fotos_cambiar on storage.objects;
+create policy fotos_cambiar on storage.objects for update to authenticated
+  using (bucket_id = 'fotos' and public.es_admin())
+  with check (bucket_id = 'fotos' and public.es_admin());
+drop policy if exists fotos_borrar on storage.objects;
+create policy fotos_borrar on storage.objects for delete to authenticated
+  using (bucket_id = 'fotos' and public.es_admin());
+
+-- La foto puede ser un archivo del sitio (/img/...) o una subida a esa carpeta.
+alter table public.barberos drop constraint if exists barberos_foto_check;
+alter table public.barberos add constraint barberos_foto_check check (
+  foto ~ '^(/img/[A-Za-z0-9_-]+\.(webp|jpg|png))?$'
+  or foto ~ '^https://[a-z0-9]+\.supabase\.co/storage/v1/object/public/fotos/barberos/[A-Za-z0-9_-]+\.webp$');
+alter table public.productos drop constraint if exists productos_foto_check;
+alter table public.productos add constraint productos_foto_check check (
+  foto ~ '^(/img/[A-Za-z0-9_-]+\.(webp|jpg|png))?$'
+  or foto ~ '^https://[a-z0-9]+\.supabase\.co/storage/v1/object/public/fotos/productos/[A-Za-z0-9_-]+\.webp$');
+
+-- ---------------------------------------------------------------------
+-- Señas con Mercado Pago
+-- ---------------------------------------------------------------------
+-- El turno con seña entra reservado y con la seña "pendiente": el horario queda tomado
+-- unos minutos (sena_minutos). Si no se paga, se libera solo. Si se paga, queda "pagada".
+-- Si después se cancela (el cliente en plazo, o el local), la seña pasa a "devolver" y la
+-- función pagos la devuelve sola por Mercado Pago. Si el cliente no viene, queda para el local.
+
+create or replace function public._sena_devolver() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.estado = 'cancelado' and old.estado is distinct from 'cancelado' and old.sena_estado = 'pagada' then
+    new.sena_estado := 'devolver';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists trg_sena_devolver on public.turnos;
+create trigger trg_sena_devolver before update of estado on public.turnos
+for each row execute function public._sena_devolver();
+
+-- Lo llama SOLO la función pagos, cuando Mercado Pago confirma un pago aprobado.
+create or replace function public._sena_pagada(p_turno_id text, p_pago_id text, p_monto numeric)
+returns text language plpgsql security definer set search_path = '' as $$
+declare t public.turnos;
+begin
+  select * into t from public.turnos where id = p_turno_id for update;
+  if t.id is null or t.sena_monto <= 0 then return 'desconocido'; end if;
+  if t.sena_estado in ('pagada', 'devolver', 'devuelta') then return 'repetido'; end if;
+  if p_monto < t.sena_monto or coalesce(p_pago_id, '') !~ '^[0-9]{1,30}$' then return 'monto'; end if;
+  if t.estado = 'confirmado' and t.sena_estado = 'pendiente' then
+    update public.turnos set sena_estado = 'pagada', sena_pago_id = p_pago_id where id = t.id;
+    return 'pagada';
+  end if;
+  -- Pagó tarde y el horario ya se había liberado: si sigue libre, se recupera el turno;
+  -- si no, se le devuelve la plata.
+  begin
+    update public.turnos set estado = 'confirmado', sena_estado = 'pagada', sena_pago_id = p_pago_id
+     where id = t.id and t.estado = 'cancelado' and (t.fecha + t.hora_inicio) > public._ahora();
+    if found then return 'pagada'; end if;
+  exception when exclusion_violation then
+    null;
+  end;
+  update public.turnos set sena_estado = 'devolver', sena_pago_id = p_pago_id where id = t.id;
+  return 'devolver';
+end;
+$$;
+
+-- Lo llama SOLO la función pagos: el turno a pagar, buscado por código y WhatsApp.
+create or replace function public._sena_a_pagar(p_codigo text, p_telefono text)
+returns table (turno_id text, monto integer, servicio text, negocio text, vence timestamptz)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare t public.turnos;
+begin
+  t := public._buscar_turno(p_codigo, p_telefono);
+  if t.id is null or t.estado <> 'confirmado' or t.sena_estado <> 'pendiente' or t.sena_vence <= now() then
+    return;
+  end if;
+  return query select t.id, t.sena_monto, t.servicio_nombre,
+    (select nombre_negocio from public.configuracion where id = 1)::text, t.sena_vence;
+end;
+$$;
+
+-- Lo llama SOLO la función pagos: señas a devolver.
+create or replace function public._senas_a_devolver()
+returns table (turno_id text, pago_id text)
+language sql security definer set search_path = '' as $$
+  select id, sena_pago_id from public.turnos
+   where sena_estado = 'devolver' and sena_pago_id is not null
+   order by fecha limit 20
+$$;
+create or replace function public._sena_devuelta(p_turno_id text) returns void
+language sql security definer set search_path = '' as $$
+  update public.turnos set sena_estado = 'devuelta' where id = p_turno_id and sena_estado = 'devolver'
+$$;
+
+-- ---------------------------------------------------------------------
+-- Avisos al dueño y saludo de cumpleaños (los manda la función recordatorios)
+-- ---------------------------------------------------------------------
+-- Turnos nuevos sacados por la web, para avisarle al dueño por WhatsApp. Se marcan en la
+-- misma operación para no avisar dos veces.
+create or replace function public._turnos_nuevos_dueno()
+returns table (telefono text, cliente text, servicio text, fecha text, hora text, barbero text)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare cfg record;
+begin
+  select c.aviso_turno_nuevo, c.whatsapp_dueno into cfg from public.configuracion c where c.id = 1;
+  if cfg is null or not cfg.aviso_turno_nuevo or cfg.whatsapp_dueno = '' then return; end if;
+  return query
+  with nuevos as (
+    update public.turnos t set dueno_avisado_en = now()
+     where t.origen = 'web' and t.dueno_avisado_en is null and t.estado = 'confirmado'
+       and t.creado_en > now() - interval '1 day'
+       and (t.sena_estado is null or t.sena_estado = 'pagada')
+    returning t.cliente_nombre, t.servicio_nombre, t.fecha, t.hora_inicio, t.barbero_id
+  )
+  select cfg.whatsapp_dueno::text, n.cliente_nombre, n.servicio_nombre,
+         to_char(n.fecha, 'DD/MM'), to_char(n.hora_inicio, 'HH24:MI'),
+         coalesce(split_part(b.nombre, ' ', 1), '')
+    from nuevos n left join public.barberos b on b.id = n.barbero_id;
+end;
+$$;
+
+-- Resumen de la semana pasada (lunes a domingo), una vez por semana, el lunes desde las 9.
+create or replace function public._resumen_semanal()
+returns table (telefono text, negocio text, facturado integer, atendidos integer, no_vinieron integer, gastos integer)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  cfg record;
+  lunes date := date_trunc('week', public._ahora())::date;
+  desde date := lunes - 7;
+  hasta date := lunes - 1;
+begin
+  select c.resumen_semanal, c.whatsapp_dueno, c.resumen_enviado, c.nombre_negocio
+    into cfg from public.configuracion c where c.id = 1;
+  if cfg is null or not cfg.resumen_semanal or cfg.whatsapp_dueno = ''
+     or public._ahora()::time < time '09:00' or coalesce(cfg.resumen_enviado, date '2000-01-01') >= lunes then
+    return;
+  end if;
+  update public.configuracion set resumen_enviado = lunes where id = 1;
+  return query select
+    cfg.whatsapp_dueno::text, cfg.nombre_negocio::text,
+    (coalesce((select sum(coalesce(t.cobrado, t.precio) + t.propina) from public.turnos t
+               where t.estado = 'completado' and t.fecha between desde and hasta), 0)
+     + coalesce((select sum(v.cantidad * v.precio_unit) from public.ventas v where v.fecha between desde and hasta), 0)
+     + coalesce((select sum(p.monto) from public.pagos_abono p where p.fecha between desde and hasta), 0))::integer,
+    (select count(*) from public.turnos t where t.estado = 'completado' and t.fecha between desde and hasta)::integer,
+    (select count(*) from public.turnos t where t.estado = 'no_asistio' and t.fecha between desde and hasta)::integer,
+    coalesce((select sum(g.monto) from public.gastos g where g.fecha between desde and hasta), 0)::integer;
+end;
+$$;
+
+-- Cumpleaños de hoy, una vez por año por cliente, desde las 10.
+create or replace function public._cumples_de_hoy()
+returns table (telefono text, nombre text, negocio text)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  cfg record;
+  anio integer := extract(year from public._hoy())::integer;
+begin
+  select c.cumple_auto, c.nombre_negocio into cfg from public.configuracion c where c.id = 1;
+  if cfg is null or not cfg.cumple_auto or public._ahora()::time < time '10:00' then return; end if;
+  return query
+  with hoy as (
+    update public.clientes c set cumple_saludado = anio
+     where c.cumple = to_char(public._hoy(), 'MM-DD') and coalesce(c.cumple_saludado, 0) < anio
+    returning c.telefono
+  )
+  select h.telefono,
+         coalesce((select t.cliente_nombre from public.turnos t where t.cliente_telefono = h.telefono
+                    order by t.creado_en desc limit 1), ''),
+         cfg.nombre_negocio::text
+    from hoy h;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Datos viejos: lo que dice la política de privacidad (2 años sin turnos, se borra)
+-- ---------------------------------------------------------------------
+create or replace function public._borrar_datos_viejos() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.turnos where fecha < public._hoy() - 730;
+  delete from public.clientes c
+   where c.actualizado_en < now() - interval '730 days'
+     and not exists (select 1 from public.turnos t where t.cliente_telefono = c.telefono);
+  delete from public.lista_espera where fecha < public._hoy() - 30;
+  delete from public.auditoria_turnos where creado_en < now() - interval '730 days';
+end;
+$$;
+
+revoke all on function public._sena_pagada(text, text, numeric) from public, anon, authenticated;
+revoke all on function public._sena_a_pagar(text, text) from public, anon, authenticated;
+revoke all on function public._senas_a_devolver() from public, anon, authenticated;
+revoke all on function public._sena_devuelta(text) from public, anon, authenticated;
+revoke all on function public._turnos_nuevos_dueno() from public, anon, authenticated;
+revoke all on function public._resumen_semanal() from public, anon, authenticated;
+revoke all on function public._cumples_de_hoy() from public, anon, authenticated;
+revoke all on function public._borrar_datos_viejos() from public, anon, authenticated;
+grant execute on function public._sena_pagada(text, text, numeric), public._sena_a_pagar(text, text),
+  public._senas_a_devolver(), public._sena_devuelta(text), public._turnos_nuevos_dueno(),
+  public._resumen_semanal(), public._cumples_de_hoy(), public._borrar_datos_viejos() to service_role;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('borrar-datos-viejos', '30 4 * * *', 'select public._borrar_datos_viejos()');
   end if;
 end $$;
 

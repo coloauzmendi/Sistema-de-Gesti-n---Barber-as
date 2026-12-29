@@ -20,7 +20,7 @@ import { businessToUtc, todayISO, toHHMM, toMin } from "../../lib/time.js";
 import { BrandMark, Sheet, Toast } from "../ui.jsx";
 import { AbonosSheet, ProductsSheet, ReviewsSheet } from "./Extras.jsx";
 import { StaffCtx } from "./context.js";
-import Login from "./Login.jsx";
+import Login, { NewPassword } from "./Login.jsx";
 import Agenda from "./Agenda.jsx";
 import Cash from "./Cash.jsx";
 import SettingsSection from "./Settings.jsx";
@@ -33,6 +33,12 @@ const IDLE_LIMIT_MS = 12 * 60 * 60 * 1000; // sesión cerrada tras 12 h sin uso
 export default function StaffApp() {
   const [user, setUser] = useState(undefined);
   const [sessionError, setSessionError] = useState("");
+  // Llegó desde el link del correo de "Olvidé mi contraseña"
+  const [recovering, setRecovering] = useState(
+    () =>
+      mode !== "demo" &&
+      new URLSearchParams(window.location.search).has("recuperar"),
+  );
 
   useEffect(() => {
     api.getSession().then((r) => {
@@ -41,6 +47,21 @@ export default function StaffApp() {
     });
   }, []);
 
+  if (recovering)
+    return (
+      <NewPassword
+        onDone={() => {
+          // Saca el código del correo de la dirección y entra
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}#/equipo`,
+          );
+          setRecovering(false);
+          api.getSession().then((r) => setUser(r.ok ? r.data : null));
+        }}
+      />
+    );
   if (user === undefined) return <Splash text="Abriendo la agenda…" />;
   if (!user) return <Login initialError={sessionError} onLogin={setUser} />;
   return (
@@ -235,6 +256,7 @@ function Workspace({ user, onLogout }) {
         createBlock: (k) => run(api.createBlock(k), "Horario bloqueado."),
         deleteBlock: (id) => run(api.deleteBlock(id), "Bloqueo quitado."),
         deleteBooking: (id) => run(api.deleteBooking(id), "Turno borrado."),
+        manageAccess: (body) => run(api.manageAccess(body)),
         // Arrastrar un turno en el calendario: misma duración, otro día u hora. Se puede deshacer.
         moveBooking: async (b, fecha, hora) => {
           const dur =

@@ -5,7 +5,7 @@
 | Quién | Qué puede hacer | Cómo se hace cumplir |
 | --- | --- | --- |
 | Público (sin login) | Ver horarios libres, reservar, ver sus próximos turnos con nombre y apellido (sin teléfono ni código); cambiar o cancelar solo desde el celular con el que reservó (guarda código + WhatsApp), anotarse en lista de espera | Rol `anon` sin acceso a ninguna tabla. Solo puede ejecutar las funciones `publico_*` (`security definer`, `search_path` vacío), que validan todo y nunca devuelven datos de otros clientes. |
-| Barbero | Ver y operar **sus** turnos, bloquear **sus** horarios, fichas de clientes | Supabase Auth + RLS con `mi_barbero()`. No puede borrar turnos, cambiar precios ni pasarle un turno a otro. |
+| Barbero | Ver y operar **sus** turnos, bloquear **sus** horarios, fichas de clientes | Supabase Auth + RLS con `mi_barbero()`. No puede borrar turnos, cambiar precios ni pasarle un turno a otro. Su usuario lo crea el dueño desde Barberos, con la función `equipo`, que comprueba en el servidor que quien la llama sea admin. |
 | Dueño | Todo, incluida la auditoría, gastos, abonos y ventas | RLS con `es_admin()`. Las ventas solo se cargan con `vender_producto`, que descuenta el stock en la misma operación. |
 
 ## Defensas concretas
@@ -34,8 +34,14 @@
 - [ ] Revisar en Supabase → Advisors (Security) que no queden avisos.
 - [ ] Opcional: Cloudflare Turnstile en la reserva si aparece spam.
 
-## Pendiente (requiere servidor propio)
+## Pagos, fotos y datos viejos
 
-- Recordatorios automáticos: ya están hechos (ver [RECORDATORIOS.md](RECORDATORIOS.md)); falta activarlos con una cuenta de WhatsApp Business.
-- Cobro de seña con Mercado Pago (necesita webhook y token privado en una Edge Function).
+- **Señas**: el token de Mercado Pago vive solo en la Edge Function `pagos`. Cada aviso se verifica con la firma de Mercado Pago (HMAC, ventana de 10 minutos) y el pago se consulta directamente a Mercado Pago; solo cuenta si está aprobado y el monto alcanza. Pagos repetidos se ignoran; las devoluciones se marcan solo cuando Mercado Pago las confirma. El link de pago solo se pide con código + WhatsApp del turno, y la web solo acepta redirigir a `mercadopago.com`.
+- **Fotos**: bucket `fotos` público de solo lectura; solo el dueño sube, únicamente a las carpetas `barberos` y `productos`, solo WebP de hasta 1 MB (la foto se achica y se convierte en el navegador antes de subir). La base solo acepta URLs de ese bucket o de `/img`.
+- **Contraseña olvidada**: el pedido siempre responde lo mismo (no revela qué mails existen) y tiene límite de 3 cada 10 minutos.
+- **Datos viejos**: un cron diario borra turnos, clientes y auditoría de más de 2 años, como dice la política de privacidad.
+- **Borrado de turnos**: solo el dueño, y queda copia en la auditoría. Un turno con seña pagada no se borra: se cancela, para que la seña se devuelva.
+
+## Pendiente
+
 - Multi-local en una misma base (hoy es un local por proyecto de Supabase, que es el aislamiento más simple y seguro).

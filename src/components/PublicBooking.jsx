@@ -46,6 +46,7 @@ import {
   LOCAL,
 } from "./site/photos.js";
 import ProductsPage from "./site/ProductsPage.jsx";
+import Legal from "./site/Legal.jsx";
 import { CutLine, HairText } from "./site/CutIntro.jsx";
 
 export default function PublicBooking({ page = "publico" }) {
@@ -101,6 +102,8 @@ export default function PublicBooking({ page = "publico" }) {
   }
 
   if (page === "productos") return <ProductsPage data={data} />;
+  if (page === "terminos" || page === "privacidad")
+    return <Legal kind={page} data={data} />;
   return <Site data={data} refresh={refresh} notify={notify} toast={toast} />;
 }
 
@@ -841,13 +844,21 @@ function Site({ data, refresh, notify, toast }) {
             ))}{" "}
             en Unsplash.
           </p>
-          <a
-            href="#/equipo"
-            className="mt-4 inline-flex items-center gap-1 text-[14px] text-onAccent/65 underline underline-offset-4"
-          >
-            Acceso del equipo
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[14px] text-onAccent/65">
+            <a href="#/terminos" className="underline underline-offset-4">
+              Términos y condiciones
+            </a>
+            <a href="#/privacidad" className="underline underline-offset-4">
+              Privacidad
+            </a>
+            <a
+              href="#/equipo"
+              className="inline-flex items-center gap-1 underline underline-offset-4"
+            >
+              Acceso del equipo
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </div>
         </div>
       </footer>
 
@@ -885,6 +896,7 @@ function Site({ data, refresh, notify, toast }) {
         reschedule={wizard?.reschedule}
         refresh={refresh}
       />
+      <PaymentReturn onMyBookings={() => setLookupOpen(true)} />
       <Toast toast={toast} />
     </div>
   );
@@ -1033,6 +1045,22 @@ function MyBookings({
                     </div>
                     <StatusPill estado={b.estado} />
                   </div>
+                  {b.editable && b.sena_estado === "pendiente" && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm mt-4 w-full"
+                      onClick={async () => {
+                        const p = await api.startPayment(b.codigo, b.telefono);
+                        if (p.ok && p.data?.url)
+                          return window.location.assign(p.data.url);
+                        if (!p.ok) return notify(p.error, "error");
+                        notify("Seña pagada. Tu turno quedó confirmado.");
+                        search();
+                      }}
+                    >
+                      Pagar la seña de {formatARS(b.sena_monto)}
+                    </button>
+                  )}
                   {changeable ? (
                     <div className="mt-4 grid grid-cols-2 gap-2">
                       <button
@@ -1233,5 +1261,86 @@ function BarberStack({ barbers, book }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Al volver de Mercado Pago: cuenta cómo salió el pago de la seña. */
+function PaymentReturn({ onMyBookings }) {
+  const [state] = useState(() => {
+    const q = new URLSearchParams(window.location.search);
+    const v = q.get("pago");
+    return ["ok", "error", "pendiente"].includes(v) ? v : null;
+  });
+  const [open, setOpen] = useState(Boolean(state));
+  useEffect(() => {
+    if (!state) return;
+    // Saca los datos del pago de la dirección (y que no se repita al recargar)
+    const q = new URLSearchParams(window.location.search);
+    [
+      "pago",
+      "c",
+      "collection_id",
+      "collection_status",
+      "payment_id",
+      "status",
+      "external_reference",
+      "payment_type",
+      "merchant_order_id",
+      "preference_id",
+      "site_id",
+      "processing_mode",
+      "merchant_account_id",
+    ].forEach((k) => q.delete(k));
+    const rest = q.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${rest ? `?${rest}` : ""}#/`,
+    );
+  }, [state]);
+  if (!state) return null;
+  const text = {
+    ok: [
+      "¡Seña pagada!",
+      "Tu turno quedó confirmado. Te mandamos un recordatorio por WhatsApp antes del turno.",
+    ],
+    pendiente: [
+      "Estamos esperando el pago",
+      "Cuando Mercado Pago lo apruebe, tu turno queda confirmado. Lo ves en Mis turnos.",
+    ],
+    error: [
+      "El pago no se completó",
+      "No se cobró nada. Tu turno queda guardado unos minutos: podés pagar la seña desde Mis turnos.",
+    ],
+  }[state];
+  return (
+    <Sheet
+      open={open}
+      onClose={() => setOpen(false)}
+      title={text[0]}
+      footer={
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setOpen(false)}
+          >
+            Listo
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setOpen(false);
+              onMyBookings();
+            }}
+          >
+            Mis turnos
+          </button>
+        </div>
+      }
+    >
+      <p className="text-ink2">{text[1]}</p>
+    </Sheet>
   );
 }

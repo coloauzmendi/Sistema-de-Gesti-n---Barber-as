@@ -6,8 +6,13 @@ const StaffApp = lazy(() => import("./components/staff/StaffApp.jsx"));
 
 function routeOf() {
   const h = window.location.hash;
+  // Link del correo para elegir una contraseña nueva
+  if (new URLSearchParams(window.location.search).has("recuperar"))
+    return "equipo";
   if (h.startsWith("#/equipo")) return "equipo";
   if (h.startsWith("#/productos")) return "productos";
+  if (h.startsWith("#/terminos")) return "terminos";
+  if (h.startsWith("#/privacidad")) return "privacidad";
   return "publico";
 }
 
@@ -27,7 +32,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = route === "equipo" ? "Agenda del equipo" : "HairStyle Barbería";
+    document.title =
+      route === "equipo" ? "Agenda del equipo" : "HairStyle Barbería";
   }, [route]);
 
   if (route === "equipo") {

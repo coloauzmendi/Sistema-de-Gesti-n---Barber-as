@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { STATUS } from "../lib/booking.js";
+import { api } from "../lib/dataService.js";
+import { supabaseUrl } from "../lib/supabase.js";
 
 /** Emblema HairStyle: monograma HS crema en un sello carbón con filete verde y navaja. Igual a public/icon.svg. */
 export function BrandMark({ size = 32 }) {
@@ -72,11 +74,96 @@ const PRO_COLORS = {
 };
 export const PRO_COLOR_IDS = Object.keys(PRO_COLORS);
 
-/** Solo se aceptan fotos servidas por el propio sitio (/img/...), nunca URLs externas. */
-export const safePhoto = (src) =>
-  typeof src === "string" && /^\/img\/[A-Za-z0-9_-]+\.(webp|jpg|png)$/.test(src)
-    ? src
-    : null;
+/**
+ * Solo se aceptan fotos del propio sitio (/img/...) o subidas por el dueño a la carpeta
+ * "fotos" de este mismo proyecto de Supabase. Nunca URLs externas.
+ */
+const STORAGE_PREFIX = supabaseUrl
+  ? `${supabaseUrl}/storage/v1/object/public/fotos/`
+  : null;
+export const safePhoto = (src) => {
+  if (typeof src !== "string") return null;
+  if (/^\/img\/[A-Za-z0-9_-]+\.(webp|jpg|png)$/.test(src)) return src;
+  if (
+    STORAGE_PREFIX &&
+    src.startsWith(STORAGE_PREFIX) &&
+    /^(barberos|productos)\/[A-Za-z0-9_-]+\.webp$/.test(
+      src.slice(STORAGE_PREFIX.length),
+    )
+  )
+    return src;
+  // Demo: la foto queda guardada en este navegador
+  if (
+    !supabaseUrl &&
+    src.length < 400_000 &&
+    /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(src)
+  )
+    return src;
+  return null;
+};
+
+/** Elegir una foto: muestra la actual y un botón para subir otra desde el celular o la compu. */
+export function PhotoPicker({ value, folder, onChange, label = "Foto" }) {
+  const id = useId();
+  const input = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const src = safePhoto(value);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setErr("");
+    setBusy(true);
+    const r = await api.uploadPhoto(file, folder);
+    setBusy(false);
+    if (!r.ok) return setErr(r.error);
+    onChange(r.data);
+  };
+  return (
+    <div>
+      <p className="label">{label}</p>
+      <div className="flex items-center gap-3">
+        <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-ctl border border-line bg-sunk text-[12px] text-ink3">
+          {src ? (
+            <img src={src} alt="" className="h-full w-full object-cover" />
+          ) : (
+            "Sin foto"
+          )}
+        </span>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+          >
+            {busy ? "Subiendo…" : src ? "Cambiar foto" : "Subir foto"}
+          </button>
+          {src && !busy && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => onChange("")}
+            >
+              Quitar
+            </button>
+          )}
+        </div>
+        <input
+          ref={input}
+          id={id}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+          className="sr-only"
+          onChange={pick}
+          aria-label={label}
+        />
+      </div>
+      {err && <p className="mt-1 text-[14px] text-signal">{err}</p>}
+    </div>
+  );
+}
 
 export function Avatar({ pro, size = 40 }) {
   const cls = PRO_COLORS[pro?.color] || "bg-pine";

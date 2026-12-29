@@ -272,11 +272,28 @@ function Wizard({ onClose, data, start = {}, reschedule, refresh, onBooked }) {
       } catch {
         /* sin almacenamiento: no pasa nada */
       }
+      // Seña online: se va a Mercado Pago a pagarla. El turno ya quedó tomado unos minutos.
+      let senaError = "";
+      if (!reschedule && r.data.sena_estado === "pendiente") {
+        setSending(true);
+        const p = await api.startPayment(r.data.codigo, normalizePhoneAR(telefono));
+        if (p.ok && p.data?.url) {
+          window.location.assign(p.data.url);
+          return;
+        }
+        setSending(false);
+        if (p.ok && p.data?.demo) r.data.sena_estado = "pagada";
+        else
+          senaError =
+            p.error ||
+            "No se pudo abrir el pago. Tu turno queda guardado unos minutos: pagá la seña desde Mis turnos.";
+      }
       setDone({
         ...r.data,
         cliente_nombre: r.data.cliente_nombre || nombre.trim(),
         telefono: reschedule?.telefono || normalizePhoneAR(telefono),
         pago,
+        senaError,
       });
       refresh();
       onBooked?.();
@@ -322,7 +339,9 @@ function Wizard({ onClose, data, start = {}, reschedule, refresh, onBooked }) {
     : reschedule
       ? "Confirmar cambio"
       : current === "pago"
-        ? `Confirmar turno`
+        ? service?.sena > 0
+          ? `Pagar seña de ${formatARS(service.sena)}`
+          : `Confirmar turno`
         : "Seguir";
 
   return (
@@ -1120,6 +1139,28 @@ function DataStep({
         />
         Recordar mis datos en este celular
       </label>
+      <p className="text-[13px] leading-snug text-ink3">
+        Al reservar aceptás los{" "}
+        <a
+          href="#/terminos"
+          target="_blank"
+          rel="noopener"
+          className="underline underline-offset-2"
+        >
+          términos
+        </a>{" "}
+        y que usemos tus datos para el turno y sus avisos por WhatsApp, como
+        dice la{" "}
+        <a
+          href="#/privacidad"
+          target="_blank"
+          rel="noopener"
+          className="underline underline-offset-2"
+        >
+          política de privacidad
+        </a>
+        .
+      </p>
     </div>
   );
 }
@@ -1186,9 +1227,22 @@ function PayStep({ service, slot, date, today, pro, pago, setPago, config }) {
         </dl>
       </div>
 
+      {service?.sena > 0 && (
+        <div className="rounded-card border border-free/30 bg-free/10 p-4">
+          <p className="font-semibold">
+            Este servicio se confirma con una seña de{" "}
+            <span className="num">{formatARS(service.sena)}</span>
+          </p>
+          <p className="mt-1 text-[14px] text-ink2">
+            La pagás ahora con Mercado Pago y se descuenta del total. Si cancelás
+            a tiempo, te la devolvemos.
+          </p>
+        </div>
+      )}
+
       <fieldset>
         <legend className="mb-2 font-display text-[20px] font-bold [font-stretch:82%]">
-          ¿Cómo pagás?
+          {service?.sena > 0 ? "¿Cómo pagás el resto?" : "¿Cómo pagás?"}
         </legend>
         <div className="space-y-2">
           {options.map((o) => {
@@ -1311,6 +1365,15 @@ function Confirmation({ booking, config, pro, service, rescheduled, onClose }) {
       <p className="arrive mt-2 text-onAccent/75" style={d(1)}>
         {`Te esperamos, ${first(booking.cliente_nombre) || "nos vemos"}.`}
       </p>
+      {booking.senaError && (
+        <p
+          role="alert"
+          className="arrive mt-4 rounded-ctl bg-warnSoft px-3 py-2.5 text-left text-[15px] text-ink"
+          style={d(1)}
+        >
+          {booking.senaError}
+        </p>
+      )}
 
       <div
         className="arrive mt-6 overflow-hidden rounded-card bg-onAccent/[0.06] text-left ring-1 ring-onAccent/10"
@@ -1344,12 +1407,17 @@ function Confirmation({ booking, config, pro, service, rescheduled, onClose }) {
         <dl className="grid grid-cols-2 gap-3 border-t border-dashed border-onAccent/15 p-5 text-[15px]">
           <div>
             <dt className="text-onAccent/60">
-              {booking.pago === "transferencia"
-                ? "Por transferencia"
-                : "Se paga en el local"}
+              {booking.sena_estado === "pagada"
+                ? `Seña pagada: ${formatARS(booking.sena_monto)}. Resto`
+                : booking.pago === "transferencia"
+                  ? "Por transferencia"
+                  : "Se paga en el local"}
             </dt>
             <dd className="num text-[24px] font-bold text-onAccent">
-              {formatARS(booking.precio)}
+              {formatARS(
+                booking.precio -
+                  (booking.sena_estado === "pagada" ? booking.sena_monto : 0),
+              )}
             </dd>
           </div>
           <div>

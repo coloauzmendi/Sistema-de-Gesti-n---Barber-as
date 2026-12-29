@@ -13,7 +13,7 @@ import {
   LIMITS,
   normalizePhoneAR,
 } from "../../lib/validate.js";
-import { ErrorNote, Sheet, safePhoto } from "../ui.jsx";
+import { ErrorNote, PhotoPicker, Sheet, safePhoto } from "../ui.jsx";
 import { useStaff } from "./context.js";
 
 const int = (v, min, max) =>
@@ -605,10 +605,6 @@ function ProductForm({ value, onBack, onClose, done }) {
     const nombre = cleanText(d.nombre, 60);
     if (nombre.length < 2) return setErr("Poné el nombre del producto.");
     if (!(Number(d.precio) > 0)) return setErr("Poné el precio.");
-    if (d.foto && !safePhoto(d.foto))
-      return setErr(
-        "La foto tiene que ser un archivo de public/img, por ejemplo /img/pomada.webp.",
-      );
     const r = await s.act.saveRow("productos", {
       ...d,
       nombre,
@@ -671,20 +667,12 @@ function ProductForm({ value, onBack, onClose, done }) {
             onChange={(e) => set("descripcion", e.target.value)}
           />
         </Field>
-        <Field
-          label="Foto (archivo en public/img)"
-          id="pd-f"
-          hint="Ejemplo: /img/pomada.webp"
-        >
-          <input
-            id="pd-f"
-            className="field"
-            maxLength={80}
-            placeholder="/img/pomada.webp"
-            value={d.foto || ""}
-            onChange={(e) => set("foto", e.target.value)}
-          />
-        </Field>
+        <PhotoPicker
+          label="Foto"
+          folder="productos"
+          value={d.foto}
+          onChange={(v) => set("foto", v)}
+        />
         <Toggle
           label="Mostrar en la web"
           checked={d.activo}

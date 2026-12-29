@@ -1,10 +1,10 @@
 // Barberos: lo que trabajó cada uno en el período, y desde acá se suman y se editan.
 import { useMemo, useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { KeyRound, Pencil, Plus } from "lucide-react";
 import { formatARS } from "../../lib/booking.js";
 import { addDaysISO } from "../../lib/time.js";
 import { uid } from "../../lib/validate.js";
-import { Avatar, PRO_COLOR_IDS } from "../ui.jsx";
+import { Avatar, ErrorNote, PRO_COLOR_IDS, Sheet } from "../ui.jsx";
 import { useStaff } from "./context.js";
 import { ProSheet, workDays } from "./Settings.jsx";
 
@@ -31,6 +31,8 @@ export default function Team() {
   const s = useStaff();
   const [period, setPeriod] = useState("mes");
   const [edit, setEdit] = useState(null);
+  const [accessFor, setAccessFor] = useState(null);
+  const access = (id) => (s.accesos || []).find((a) => a.barbero_id === id);
   const { from, to } = rangeFor(period, s.today);
 
   const rows = useMemo(
@@ -50,7 +52,6 @@ export default function Team() {
             total,
             atendidos: done.length,
             promedio: done.length ? Math.round(total / done.length) : 0,
-            tips: done.reduce((t, b) => t + (Number(b.propina) || 0), 0),
           };
         })
         .sort(
@@ -157,15 +158,35 @@ export default function Team() {
               </div>
             </div>
 
-            <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-line pt-4">
+            <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-line pt-4">
               <Metric label="Atendidos" value={r.atendidos} />
               <Metric label="Ticket promedio" value={formatARS(r.promedio)} />
-              <Metric label="Propinas" value={formatARS(r.tips)} />
             </dl>
+
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
+              <p className="flex min-w-0 items-center gap-2 text-[14px] text-ink2">
+                <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {access(r.p.id)
+                  ? "Entra a la agenda con su usuario"
+                  : "Sin usuario para la agenda"}
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm shrink-0"
+                onClick={() => setAccessFor(r.p)}
+              >
+                {access(r.p.id) ? "Administrar" : "Darle acceso"}
+              </button>
+            </div>
           </article>
         ))}
       </div>
       <ProSheet value={edit} onClose={() => setEdit(null)} />
+      <AccessSheet
+        pro={accessFor}
+        has={Boolean(accessFor && access(accessFor.id))}
+        onClose={() => setAccessFor(null)}
+      />
     </section>
   );
 }
@@ -178,5 +199,214 @@ function Metric({ label, value }) {
         {value}
       </dd>
     </div>
+  );
+}
+
+/** Una contraseña al azar fácil de dictar: palabras simples y números, sin letras que se confunden. */
+function suggestPassword() {
+  const abc = "abcdefghjkmnpqrstuvwxyz";
+  const r = crypto.getRandomValues(new Uint32Array(12));
+  const letters = Array.from(r.slice(0, 8), (n) => abc[n % abc.length]).join(
+    "",
+  );
+  const digits = Array.from(r.slice(8), (n) => n % 10).join("");
+  return `${letters.slice(0, 4)}-${letters.slice(4)}-${digits}`;
+}
+
+/** Darle a un barbero su usuario para la agenda: ve solo sus turnos y su caja. */
+function AccessSheet({ pro, has, onClose }) {
+  const s = useStaff();
+  const [email, setEmail] = useState("");
+  const [clave, setClave] = useState("");
+  const [step, setStep] = useState("main");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+
+  const open = Boolean(pro);
+  const reset = () => {
+    setEmail("");
+    setClave(suggestPassword());
+    setStep(has ? "main" : "crear");
+    setErr("");
+    setDone(null);
+  };
+  // Al abrir, arranca de cero
+  const [lastId, setLastId] = useState(null);
+  if (open && pro.id !== lastId) {
+    setLastId(pro.id);
+    reset();
+  }
+  if (!open) return null;
+
+  const call = async (accion) => {
+    setErr("");
+    setBusy(true);
+    const r = await s.act.manageAccess({
+      accion,
+      barbero_id: pro.id,
+      email: email.trim(),
+      clave,
+    });
+    setBusy(false);
+    if (!r.ok) return setErr(r.error);
+    if (accion === "quitar") return onClose();
+    setDone({ email: email.trim(), clave });
+  };
+  const first = pro.nombre.split(" ")[0];
+
+  if (done)
+    return (
+      <Sheet open onClose={onClose} title="Listo">
+        <div className="space-y-4">
+          <p>
+            Pasale estos datos a {first}. Entra desde la web, en <b>Ingresar</b>
+            .
+          </p>
+          <div className="rounded-ctl bg-sunk p-4 text-[16px]">
+            {done.email && (
+              <p>
+                Correo: <b>{done.email}</b>
+              </p>
+            )}
+            <p>
+              Contraseña: <b className="num">{done.clave}</b>
+            </p>
+          </div>
+          <p className="text-[14px] text-ink3">
+            Por seguridad, la contraseña no se vuelve a mostrar.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary w-full"
+            onClick={onClose}
+          >
+            Listo
+          </button>
+        </div>
+      </Sheet>
+    );
+
+  return (
+    <Sheet open onClose={onClose} title={`Acceso de ${first}`}>
+      <div className="space-y-4">
+        {step === "main" && (
+          <>
+            <p className="text-ink2">
+              {first} ya entra a la agenda con su usuario. Ve solo sus turnos.
+            </p>
+            <div className="grid gap-2">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setClave(suggestPassword());
+                  setStep("clave");
+                }}
+              >
+                Cambiarle la contraseña
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy}
+                onClick={() => setStep("quitar")}
+              >
+                Quitarle el acceso
+              </button>
+            </div>
+          </>
+        )}
+        {step === "quitar" && (
+          <div className="rounded-ctl bg-signalSoft p-3">
+            <p className="font-semibold text-signal">
+              ¿Quitarle el acceso a {first}? No va a poder entrar más a la
+              agenda.
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={busy}
+                onClick={() => call("quitar")}
+              >
+                Sí, quitar
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setStep("main")}
+              >
+                No
+              </button>
+            </div>
+          </div>
+        )}
+        {(step === "crear" || step === "clave") && (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              call(step);
+            }}
+          >
+            {step === "crear" && (
+              <p className="text-ink2">
+                Con su usuario, {first} ve solo sus turnos y lo que facturó.
+              </p>
+            )}
+            {step === "crear" && (
+              <div>
+                <label className="label" htmlFor="ac-mail">
+                  Correo de {first}
+                </label>
+                <input
+                  id="ac-mail"
+                  className="field"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  maxLength={120}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+            <div>
+              <label className="label" htmlFor="ac-pass">
+                Contraseña
+              </label>
+              <input
+                id="ac-pass"
+                className="field num"
+                autoComplete="new-password"
+                maxLength={72}
+                value={clave}
+                onChange={(e) => setClave(e.target.value)}
+                required
+              />
+              <p className="mt-1 text-[14px] text-ink3">
+                Te dejamos una al azar. Puede cambiarla, pero con al menos 10
+                caracteres, letras y números.
+              </p>
+            </div>
+            <ErrorNote>{err}</ErrorNote>
+            <button
+              type="submit"
+              className="btn btn-primary w-full"
+              disabled={busy}
+            >
+              {busy
+                ? "Guardando…"
+                : step === "crear"
+                  ? "Crear su usuario"
+                  : "Cambiar la contraseña"}
+            </button>
+          </form>
+        )}
+        {step !== "crear" && step !== "clave" && <ErrorNote>{err}</ErrorNote>}
+      </div>
+    </Sheet>
   );
 }

@@ -49,6 +49,8 @@ La clave `anon` es pública por diseño: con ella solo se pueden usar las funcio
 
 Seguridad en detalle: [docs/SEGURIDAD.md](docs/SEGURIDAD.md).
 
+**Lista completa para salir a vender** (Auth, funciones, cron, WhatsApp, Mercado Pago, legal): [docs/LANZAMIENTO.md](docs/LANZAMIENTO.md). La demo, sin otro proyecto: la misma web con `?demo` en la dirección.
+
 ## Estructura
 
 ```

@@ -50,6 +50,8 @@ export function BookingSheet({ booking: b, onClose }) {
   const open = ["confirmado", "en_silla"].includes(b.estado);
   // Cuando termina el horario, el turno queda atendido y cobrado solo. Lo único manual: "No vino".
   const canNoShow = open || b.estado === "completado";
+  // Con seña pagada no se borra: se cancela, y la seña se le devuelve sola al cliente
+  const canDelete = s.isAdmin && !(open && b.sena_estado === "pagada");
   const pay =
     b.pago_metodo === "abono"
       ? "con su abono"
@@ -110,6 +112,21 @@ export function BookingSheet({ booking: b, onClose }) {
           )}
         </div>
 
+        {b.sena_monto > 0 && b.sena_estado && (
+          <p className="text-[15px] text-ink2">
+            Seña de {formatARS(b.sena_monto)}:{" "}
+            {
+              {
+                pendiente: "esperando el pago",
+                pagada: "pagada con Mercado Pago",
+                vencida: "no la pagó, el horario se liberó",
+                devolver: "se le está devolviendo",
+                devuelta: "devuelta",
+              }[b.sena_estado]
+            }
+            .
+          </p>
+        )}
         {b.estado === "completado" && (
           <p className="text-ink2">
             Cobrado {formatARS(b.cobrado ?? b.precio)}
@@ -148,7 +165,7 @@ export function BookingSheet({ booking: b, onClose }) {
                 className="btn btn-danger"
                 onClick={() => setConfirmCancel(true)}
               >
-                {s.isAdmin ? "Borrar turno" : "Cancelar turno"}
+                {canDelete ? "Borrar turno" : "Cancelar turno"}
               </button>
             )}
           </div>
@@ -156,16 +173,18 @@ export function BookingSheet({ booking: b, onClose }) {
         {confirmCancel && (
           <div className="rounded-ctl bg-signalSoft p-3">
             <p className="font-semibold text-signal">
-              {s.isAdmin
+              {canDelete
                 ? "¿Borrar el turno? Desaparece de la agenda y de la Caja, y el horario queda libre."
-                : "¿Cancelar el turno? El horario queda libre."}
+                : b.sena_estado === "pagada"
+                  ? "¿Cancelar el turno? El horario queda libre y la seña se le devuelve sola al cliente."
+                  : "¿Cancelar el turno? El horario queda libre."}
             </p>
             <div className="mt-2 flex gap-2">
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
                 onClick={async () => {
-                  const r = s.isAdmin
+                  const r = canDelete
                     ? await s.act.deleteBooking(b.id)
                     : await s.act.updateBooking(
                         b.id,
@@ -175,7 +194,7 @@ export function BookingSheet({ booking: b, onClose }) {
                   if (r.ok) onClose();
                 }}
               >
-                {s.isAdmin ? "Sí, borrar" : "Sí, cancelar"}
+                {canDelete ? "Sí, borrar" : "Sí, cancelar"}
               </button>
               <button
                 type="button"

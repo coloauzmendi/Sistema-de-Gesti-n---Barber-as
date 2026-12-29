@@ -2,18 +2,9 @@
 
 La demo funciona sola, sin base de datos: cada persona que la abre tiene sus propios datos de ejemplo, guardados en su navegador. Lo que haga no lo ve nadie más, y se reinicia desde **Editar → Restaurar demo**.
 
-## Publicarla (una sola vez)
+## Dónde está
 
-1. Crear una cuenta gratis en [vercel.com](https://vercel.com) (se puede entrar con Google o GitHub).
-2. En la terminal, dentro de la carpeta del proyecto:
-   ```
-   npx vercel login
-   npx vercel --prod
-   ```
-   La primera vez pregunta algunas cosas: Enter en todas. Al final da la dirección pública, tipo `https://hairstyle-barberia.vercel.app`.
-3. No cargar las variables `VITE_SUPABASE_*`: sin ellas el sitio queda en modo demo.
-
-Para cada cambio nuevo, se vuelve a correr `npx vercel --prod`.
+En la misma web real, con `?demo` al final: **https://sistemadegestionbarberias.vercel.app/?demo**. Así funciona con datos de ejemplo y no toca la base real. No hace falta otro proyecto en Vercel.
 
 ## Guion para mostrarla (5 minutos, desde el celular)
 
