@@ -1,4 +1,5 @@
--- Datos iniciales de HairStyle Barbería: los mismos servicios, barberos y datos del local de la demo.
+-- Datos iniciales de HairStyle Barbería: los mismos servicios, barberos, abonos, productos,
+-- reseñas y datos del local de la demo.
 -- Pegalo en Supabase → SQL Editor → New query → Run (después de schema.sql).
 -- Se puede correr más de una vez: si ya existen, los actualiza.
 
@@ -48,6 +49,32 @@ Hay café, mate y buena música. Y si un día se te complica venir, mandanos un 
   fidelidad_cada = 10,
   recordatorio_auto = true,
   recordatorio_min = 60,
+  -- Reseñas: pedido automático prendido. Cambiá este link por el de tu ficha de Google
+  -- (Google Maps → tu local → Pedir reseñas → copiar link).
   resena_auto = true,
   link_resenas = 'https://g.page/r/hairstyle-barberia/review'
 where id = 1;
+
+-- Abonos mensuales (los planes; los abonados se suman desde el panel)
+insert into public.planes (id, nombre, descripcion, precio, cortes_mes, activo) values
+  ('pln-basico', 'Abono corte', 'Dos cortes por mes con el barbero que quieras.', 19000, 2, true),
+  ('pln-full', 'Abono corte y barba', 'Dos cortes con barba por mes, y prioridad para reservar.', 32000, 2, true)
+on conflict (id) do update set nombre = excluded.nombre, descripcion = excluded.descripcion, precio = excluded.precio,
+  cortes_mes = excluded.cortes_mes, activo = excluded.activo;
+
+-- Productos (con sus fotos de public/img)
+insert into public.productos (id, nombre, descripcion, precio, foto, stock, activo) values
+  ('prd-pomada', 'Pomada mate', 'Fijación fuerte, sin brillo. Se lava fácil.', 9500, '/img/prod-pomada.webp', 12, true),
+  ('prd-spray', 'Spray de sal', 'Textura y volumen para peinados despeinados.', 8500, '/img/prod-spray.webp', 7, true),
+  ('prd-aceite', 'Aceite para barba', 'Suaviza la barba y saca la picazón.', 7800, '/img/prod-aceite.webp', 0, true),
+  ('prd-shampoo', 'Shampoo y acondicionador', 'Para lavado diario, los dos juntos.', 14000, '/img/prod-shampoo.webp', 5, true),
+  ('prd-brillantina', 'Pomada con brillo', 'Peinados clásicos que duran todo el día.', 9500, '/img/prod-brillantina.webp', 9, true),
+  ('prd-balsamo', 'Bálsamo para barba', 'Ordena los pelos sueltos y humecta la piel.', 8900, '/img/prod-balsamo.webp', 6, true),
+  ('prd-tonico', 'Tónico capilar', 'Unas gotas por día para el cuero cabelludo.', 11500, '/img/prod-tonico.webp', 4, true),
+  ('prd-aftershave', 'Loción after shave', 'Calma la piel después de afeitar. No arde.', 8200, '/img/prod-aftershave.webp', 8, true),
+  ('prd-crema', 'Crema de afeitar', 'Mucha espuma con poca cantidad.', 7500, '/img/prod-crema.webp', 10, true),
+  ('prd-brocha', 'Brocha de afeitar', 'Cerdas suaves, arma la espuma en segundos.', 12000, '/img/prod-brocha.webp', 3, true),
+  ('prd-peine', 'Peine de madera', 'Para barba y pelo. No genera frizz.', 5500, '/img/prod-peine.webp', 15, true),
+  ('prd-perfume', 'Perfume de la casa', 'Fresco y amaderado, 100 ml.', 24000, '/img/prod-perfume.webp', 2, true)
+on conflict (id) do update set nombre = excluded.nombre, descripcion = excluded.descripcion, precio = excluded.precio,
+  foto = excluded.foto, stock = excluded.stock, activo = excluded.activo;
