@@ -455,9 +455,10 @@ function TimeGrid({
   const nowMin = nowMinutes(s.now);
   const interval = Number(s.config.intervalo_minutos) || 30;
 
-  const snap = (e) => {
+  // El botón "libre" arranca en la hora `from` (no al principio de la grilla)
+  const snap = (e, from) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const raw = startMin + (e.clientY - rect.top) / PPM;
+    const raw = from + (e.clientY - rect.top) / PPM;
     return Math.floor(raw / interval) * interval;
   };
 
@@ -658,7 +659,7 @@ function TimeGrid({
                   onMouseMove={(e) =>
                     setHover({
                       key: c.key,
-                      min: Math.max(a, Math.min(z - interval, snap(e))),
+                      min: Math.max(a, Math.min(z - interval, snap(e, a))),
                     })
                   }
                   onMouseLeave={() => setHover(null)}
@@ -666,7 +667,7 @@ function TimeGrid({
                     onSlot(
                       c.date,
                       slotPro?.id,
-                      Math.max(a, Math.min(z - interval, snap(e))),
+                      Math.max(a, Math.min(z - interval, snap(e, a))),
                     )
                   }
                 />
