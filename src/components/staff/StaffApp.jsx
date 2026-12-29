@@ -234,6 +234,7 @@ function Workspace({ user, onLogout }) {
           run(api.updateBooking(id, patch), msg),
         createBlock: (k) => run(api.createBlock(k), "Horario bloqueado."),
         deleteBlock: (id) => run(api.deleteBlock(id), "Bloqueo quitado."),
+        deleteBooking: (id) => run(api.deleteBooking(id), "Turno borrado."),
         saveService: (s) => run(api.saveService(s), "Servicio guardado."),
         saveBarber: (b) => run(api.saveBarber(b), "Guardado."),
         saveConfig: (c) => run(api.saveConfig(c), "Datos del local guardados."),

@@ -319,10 +319,6 @@ export default function CalendarBoard() {
         <dl className="ml-auto flex flex-wrap gap-x-6 gap-y-1 text-[14px]">
           <Stat label="Turnos" value={stats.turnos} />
           <Stat label="Atendidos" value={stats.atendidos} />
-          <Stat
-            label="Libre"
-            value={`${String(Math.round(stats.libres / 6) / 10).replace(".", ",")} h`}
-          />
           <Stat label="Ocupación" value={`${stats.ocupacion} %`} />
         </dl>
       </div>

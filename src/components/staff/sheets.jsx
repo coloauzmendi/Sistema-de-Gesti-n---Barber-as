@@ -119,32 +119,36 @@ export function BookingSheet({ booking: b, onClose }) {
         )}
 
         {/* Acciones */}
-        {canNoShow && !confirmCancel && (
-          <div className={`grid gap-2 ${open ? "grid-cols-2" : ""}`}>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() =>
-                set(
-                  {
-                    estado: "no_asistio",
-                    cobrado: null,
-                    propina: 0,
-                    pago_metodo: null,
-                  },
-                  "Marcado como que no vino.",
-                )
-              }
-            >
-              No vino
-            </button>
-            {open && (
+        {!confirmCancel && (canNoShow || s.isAdmin) && (
+          <div
+            className={`grid gap-2 ${canNoShow && (open || s.isAdmin) ? "grid-cols-2" : ""}`}
+          >
+            {canNoShow && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() =>
+                  set(
+                    {
+                      estado: "no_asistio",
+                      cobrado: null,
+                      propina: 0,
+                      pago_metodo: null,
+                    },
+                    "Marcado como que no vino.",
+                  )
+                }
+              >
+                No vino
+              </button>
+            )}
+            {(s.isAdmin || open) && (
               <button
                 type="button"
                 className="btn btn-danger"
                 onClick={() => setConfirmCancel(true)}
               >
-                Cancelar turno
+                {s.isAdmin ? "Borrar turno" : "Cancelar turno"}
               </button>
             )}
           </div>
@@ -152,15 +156,26 @@ export function BookingSheet({ booking: b, onClose }) {
         {confirmCancel && (
           <div className="rounded-ctl bg-signalSoft p-3">
             <p className="font-semibold text-signal">
-              ¿Cancelar el turno? El horario queda libre.
+              {s.isAdmin
+                ? "¿Borrar el turno? Desaparece de la agenda y de la Caja, y el horario queda libre."
+                : "¿Cancelar el turno? El horario queda libre."}
             </p>
             <div className="mt-2 flex gap-2">
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
-                onClick={() => set({ estado: "cancelado" }, "Turno cancelado.")}
+                onClick={async () => {
+                  const r = s.isAdmin
+                    ? await s.act.deleteBooking(b.id)
+                    : await s.act.updateBooking(
+                        b.id,
+                        { estado: "cancelado" },
+                        "Turno cancelado.",
+                      );
+                  if (r.ok) onClose();
+                }}
               >
-                Sí, cancelar
+                {s.isAdmin ? "Sí, borrar" : "Sí, cancelar"}
               </button>
               <button
                 type="button"

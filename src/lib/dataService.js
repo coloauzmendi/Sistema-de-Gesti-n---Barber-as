@@ -586,6 +586,12 @@ const demo = {
     persist();
     return ok(row);
   },
+  async deleteBooking(id) {
+    const state = db();
+    state.bookings = state.bookings.filter((b) => b.id !== id);
+    persist();
+    return ok(true);
+  },
   async deleteBlock(id) {
     const state = db();
     state.blocks = state.blocks.filter((k) => k.id !== id);
@@ -900,6 +906,9 @@ const cloud = {
   async createBlock(k) {
     const { id: _i, ...row } = k;
     return run(supabase.from("bloqueos").insert(row).select().single());
+  },
+  async deleteBooking(id) {
+    return run(supabase.from("turnos").delete().eq("id", id));
   },
   async deleteBlock(id) {
     return run(supabase.from("bloqueos").delete().eq("id", id));

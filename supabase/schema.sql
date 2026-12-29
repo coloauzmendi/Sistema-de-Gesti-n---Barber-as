@@ -478,7 +478,7 @@ drop policy if exists blk_borrar on public.bloqueos;
 create policy blk_borrar on public.bloqueos for delete to authenticated
   using (public.es_admin() or (barbero_id is not null and barbero_id = public.mi_barbero()));
 
--- turnos: el dueño todo; cada profesional los suyos. Nadie borra: se cancela.
+-- turnos: el dueño todo; cada profesional los suyos. Borrar, solo el dueño (queda copia en auditoria_turnos).
 drop policy if exists trn_leer on public.turnos;
 create policy trn_leer on public.turnos for select to authenticated
   using (public.es_admin() or barbero_id = public.mi_barbero());
@@ -489,7 +489,9 @@ drop policy if exists trn_editar on public.turnos;
 create policy trn_editar on public.turnos for update to authenticated
   using (public.es_admin() or barbero_id = public.mi_barbero())
   with check (public.es_admin() or barbero_id = public.mi_barbero());
-revoke delete on public.turnos from authenticated;
+drop policy if exists trn_borrar on public.turnos;
+create policy trn_borrar on public.turnos for delete to authenticated using (public.es_admin());
+grant delete on public.turnos to authenticated;
 
 -- fichas de clientes y lista de espera: todo el equipo
 drop policy if exists cli_equipo on public.clientes;
