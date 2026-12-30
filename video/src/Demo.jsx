@@ -1,10 +1,13 @@
-// Video de presentación del sistema (vertical 9:16, para reels, historias y WhatsApp).
-// Las pantallas son capturas reales de la app en modo demo (public/shots).
+// A1Click - Barberías: video de presentación (vertical 9:16, para reels, historias y WhatsApp).
+// Las pantallas son grabaciones reales de la app en modo demo (public/clips).
+// La voz (es-AR) y sus tiempos salen de guion.json -> public/voz/*.mp3 y src/voz.json.
 import { useEffect, useState } from "react";
 import {
   AbsoluteFill,
+  Audio,
   Easing,
   Img,
+  OffthreadVideo,
   Sequence,
   continueRender,
   delayRender,
@@ -14,39 +17,30 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import VOZ from "./voz.json";
 
-// Paleta de la app
 const C = {
   ink: "#171716",
-  ink2: "#2a2a28",
   paper: "#F5F2EC",
   card: "#FCFBF8",
   brand: "#1F7A57",
   glow: "#86D6AA",
   muted: "#6f6c66",
-  wa: "#25D366",
+  line: "#e2ddd3",
 };
 const DISPLAY = "'Archivo', 'Arial Narrow', sans-serif";
 const BODY = "'Public Sans', system-ui, sans-serif";
 const WHATSAPP = "+54 9 341 250-7458";
-
-// Escenas: [inicio, duración] en cuadros (30 por segundo)
-const S = {
-  hook: [0, 110],
-  brand: [100, 100],
-  booking: [190, 420],
-  panel: [600, 240],
-  reminder: [830, 135],
-  deposit: [955, 135],
-  cash: [1080, 150],
-  more: [1220, 150],
-  cta: [1360, 200],
-};
-export const DURATION = 1560;
+const FPS = 30;
+const VOICE_AT = 6; // la voz arranca a los 6 cuadros de cada escena
+const OVERLAP = 12; // cada escena entra tapando a la anterior
 
 const ease = Easing.bezier(0.22, 1, 0.36, 1);
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
+const sec = (s) => Math.round(s * FPS);
 
+// ---------------------------------------------------------------------------
+// Fuentes de la app
 function useFonts() {
   const [handle] = useState(() => delayRender("fuentes"));
   useEffect(() => {
@@ -65,450 +59,499 @@ function useFonts() {
   }, [handle]);
 }
 
-/** Entra desde abajo con un resorte; `d` es el retraso en cuadros. */
 function Rise({ d = 0, y = 60, children, style }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const p = spring({ frame: frame - d, fps, config: { damping: 200, mass: 0.8 } });
-  return (
-    <div style={{ opacity: p, transform: `translateY(${(1 - p) * y}px)`, ...style }}>{children}</div>
-  );
+  return <div style={{ opacity: p, transform: `translateY(${(1 - p) * y}px)`, ...style }}>{children}</div>;
 }
 
-/** Fundido de entrada y salida de cada escena. */
-function Scene({ len: _len, children, bg = C.paper }) {
+function Scene({ children, bg = C.paper }) {
   const frame = useCurrentFrame();
-  // Solo entra: la escena nueva tapa a la anterior (sin mezclar las dos)
-  const o = interpolate(frame, [0, 12], [0, 1], { ...clamp, easing: ease });
-  const y = interpolate(frame, [0, 14], [70, 0], { ...clamp, easing: ease });
-  return (
-    <AbsoluteFill style={{ background: bg, opacity: o, transform: `translateY(${y}px)` }}>{children}</AbsoluteFill>
-  );
+  const o = interpolate(frame, [0, OVERLAP], [0, 1], { ...clamp, easing: ease });
+  const y = interpolate(frame, [0, OVERLAP + 2], [70, 0], { ...clamp, easing: ease });
+  return <AbsoluteFill style={{ background: bg, opacity: o, transform: `translateY(${y}px)` }}>{children}</AbsoluteFill>;
 }
 
-function Title({ children, color = C.ink, size = 96, d = 0, style }) {
+function Title({ children, color = C.ink, size = 92, d = 0, style }) {
   return (
     <Rise d={d}>
-      <h1
-        style={{
-          margin: 0,
-          fontFamily: DISPLAY,
-          fontStretch: "78%",
-          fontWeight: 800,
-          fontSize: size,
-          lineHeight: 0.98,
-          letterSpacing: -1,
-          color,
-          ...style,
-        }}
-      >
+      <h1 style={{ margin: 0, fontFamily: DISPLAY, fontStretch: "78%", fontWeight: 800, fontSize: size, lineHeight: 0.98, letterSpacing: -1, color, ...style }}>
         {children}
       </h1>
     </Rise>
   );
 }
 
-function Sub({ children, color = C.muted, d = 6, size = 40, style }) {
+function Head({ title, dark }) {
   return (
-    <Rise d={d} y={30}>
-      <p style={{ margin: "26px 0 0", fontFamily: BODY, fontSize: size, lineHeight: 1.3, color, ...style }}>
-        {children}
-      </p>
-    </Rise>
+    <div style={{ position: "absolute", top: 110, left: 70, right: 70, textAlign: "center" }}>
+      <Title color={dark ? C.paper : C.ink}>{title}</Title>
+    </div>
   );
 }
 
-function Logo({ size = 180 }) {
-  return <Img src={staticFile("icon.svg")} style={{ width: size, height: size, borderRadius: "50%" }} />;
+// ---------------------------------------------------------------------------
+// Subtítulos de la voz: una frase (o un pedazo de frase larga) por vez
+function chunks(subs) {
+  const out = [];
+  for (const s of subs) {
+    let text = s.text.trim();
+    if (text.endsWith("?") && !text.startsWith("¿")) text = `¿${text}`;
+    if (text.length <= 46) {
+      out.push({ ...s, text });
+      continue;
+    }
+    const parts = [];
+    let cur = [];
+    for (const w of text.split(" ")) {
+      cur.push(w);
+      if (cur.join(" ").length > 34 || /[,:]$/.test(w)) {
+        parts.push(cur.join(" "));
+        cur = [];
+      }
+    }
+    if (cur.length) parts.push(cur.join(" "));
+    const total = parts.reduce((a, p) => a + p.length, 0);
+    let t = s.from;
+    for (const p of parts) {
+      const d = ((s.to - s.from) * p.length) / total;
+      out.push({ from: t, to: t + d, text: p });
+      t += d;
+    }
+  }
+  return out;
 }
 
-// ---------------------------------------------------------------------------
-// 1. El gancho
-function Hook() {
+function Captions({ k, dark }) {
   const frame = useCurrentFrame();
-  const cut = interpolate(frame, [52, 72], [0, 1], { ...clamp, easing: ease });
+  const t = (frame - VOICE_AT) / FPS;
+  const cur = chunks(VOZ[k].subs).find((c) => t >= c.from - 0.05 && t < c.to + 0.15);
+  if (!cur) return null;
+  const local = t - cur.from;
+  const o = interpolate(local, [0, 0.12], [0, 1], clamp);
+  const y = interpolate(local, [0, 0.18], [16, 0], { ...clamp, easing: ease });
   return (
-    <Scene len={S.hook[1]} bg={C.ink}>
-      <Img
-        src={staticFile("local-1600.webp")}
+    <div style={{ position: "absolute", left: 60, right: 60, bottom: 84, display: "flex", justifyContent: "center" }}>
+      <div
         style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          opacity: 0.28,
-          transform: `scale(${1.15 - frame * 0.0012})`,
+          opacity: o,
+          transform: `translateY(${y}px)`,
+          background: dark ? "rgba(245,242,236,.14)" : "rgba(23,23,22,.88)",
+          color: "#fff",
+          fontFamily: BODY,
+          fontWeight: 700,
+          fontSize: 46,
+          lineHeight: 1.25,
+          textAlign: "center",
+          padding: "20px 34px",
+          borderRadius: 26,
+          maxWidth: 960,
         }}
-      />
-      <AbsoluteFill style={{ padding: "0 90px", justifyContent: "center" }}>
-        <Title color={C.paper} size={124}>
-          ¿Seguís dando
-        </Title>
-        <Title color={C.paper} size={124} d={6}>
-          turnos por
-        </Title>
-        <div style={{ position: "relative", alignSelf: "flex-start" }}>
-          <Title color={C.glow} size={124} d={12}>
-            WhatsApp?
-          </Title>
-          <div
-            style={{
-              position: "absolute",
-              left: -10,
-              top: "52%",
-              height: 10,
-              width: `${cut * 106}%`,
-              background: C.paper,
-              borderRadius: 6,
-            }}
-          />
-        </div>
-        <Sub color="rgba(245,242,236,.75)" d={30} size={44}>
-          Mensajes a medianoche, turnos que se olvidan, sillas vacías.
-        </Sub>
-      </AbsoluteFill>
-    </Scene>
-  );
-}
-
-// 2. La marca
-function Brand() {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const s = spring({ frame, fps, config: { damping: 14, mass: 0.7 } });
-  return (
-    <Scene len={S.brand[1]} bg={C.ink}>
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", textAlign: "center", padding: 80 }}>
-        <div style={{ transform: `scale(${0.6 + s * 0.4}) rotate(${(1 - s) * -20}deg)`, opacity: s }}>
-          <Logo size={230} />
-        </div>
-        <Title color={C.paper} size={112} d={8} style={{ marginTop: 50 }}>
-          HairStyle Barbería
-        </Title>
-        <Sub color={C.glow} d={16} size={46}>
-          Turnos online y gestión, en una sola app
-        </Sub>
-      </AbsoluteFill>
-    </Scene>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Teléfono con las capturas (390 x 844 puntos de pantalla)
-const PHONE_W = 640;
-const SCALE = PHONE_W / 390;
-const PHONE_H = 844 * SCALE;
-
-function Phone({ children, style }) {
-  return (
-    <div
-      style={{
-        width: PHONE_W + 28,
-        height: PHONE_H + 28,
-        padding: 14,
-        borderRadius: 82,
-        background: C.ink,
-        boxShadow: "0 60px 120px -40px rgba(23,23,22,.55), 0 0 0 2px #3a3a37 inset",
-        ...style,
-      }}
-    >
-      <div style={{ position: "relative", width: PHONE_W, height: PHONE_H, borderRadius: 68, overflow: "hidden", background: C.paper }}>
-        {children}
+      >
+        {cur.text}
       </div>
     </div>
   );
 }
 
-function Screen({ src, from, to, frame }) {
-  const o = interpolate(frame, [from, from + 8, to - 8, to], [0, 1, 1, 0], clamp);
-  const x = interpolate(frame, [from, from + 12], [40, 0], { ...clamp, easing: ease });
-  if (frame < from - 1 || frame > to + 1) return null;
+function Voice({ k }) {
   return (
-    <Img
-      src={staticFile(`shots/${src}.png`)}
-      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: o, transform: `translateX(${x}px)` }}
-    />
+    <Sequence from={VOICE_AT}>
+      <Audio src={staticFile(`voz/${k}.mp3`)} />
+    </Sequence>
   );
 }
 
-/** Toque del dedo en (x, y) en puntos de la pantalla del celular. */
-function Tap({ x, y, at, frame }) {
-  const t = frame - at;
-  if (t < 0 || t > 22) return null;
-  const s = interpolate(t, [0, 22], [0.4, 1.6]);
-  const o = interpolate(t, [0, 4, 22], [0, 0.85, 0]);
+// ---------------------------------------------------------------------------
+// Logo de A1Click: aparece la A, después el 1, entra el cursor, hace click y se escribe "Click"
+function Cursor({ size = 120, pressed }) {
   return (
-    <div
-      style={{
-        position: "absolute",
-        left: x * SCALE - 50,
-        top: y * SCALE - 50,
-        width: 100,
-        height: 100,
-        borderRadius: "50%",
-        background: "rgba(23,23,22,.25)",
-        border: "4px solid rgba(255,255,255,.9)",
-        transform: `scale(${s})`,
-        opacity: o,
-      }}
-    />
+    <svg width={size} height={size} viewBox="0 0 24 24" style={{ transform: `scale(${pressed ? 0.86 : 1})`, transformOrigin: "10% 8%", filter: "drop-shadow(0 8px 14px rgba(0,0,0,.45))" }}>
+      <path d="M4 2.5 L4 19.5 L8.6 15.4 L11.7 22 L14.6 20.7 L11.6 14.2 L17.8 14.2 Z" fill="#fff" stroke={C.ink} strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
   );
 }
 
-// 3. El cliente reserva
-const STEPS = [
-  // captura, desde, hasta, texto, toques [x, y, cuadro]
-  ["m-hero", 0, 70, "Entra a la web de tu barbería", [[195, 530, 52]]],
-  ["m-servicio-sel", 70, 130, "Elige el servicio", [[195, 669, 84], [195, 800, 116]]],
-  ["m-barbero", 130, 185, "Elige el barbero", [[195, 800, 170]]],
-  ["m-cuando", 185, 245, "Elige día y horario", [[230, 190, 196], [74, 402, 210], [195, 800, 232]]],
-  ["m-datos", 245, 300, "Deja su nombre y WhatsApp", [[195, 800, 288]]],
-  ["m-confirmado", 300, 420, "¡Listo! Turno confirmado", []],
-];
-
-function Booking() {
+function A1Logo({ from = 0, size = 230, tagline = true, still = false }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const enter = spring({ frame: frame - 6, fps, config: { damping: 200 } });
-  const step = STEPS.findLast((s) => frame >= s[1]) || STEPS[0];
+  const f = still ? 999 : frame - from;
+  const pop = (d) => spring({ frame: f - d, fps, config: { damping: 11, mass: 0.6 } });
+  const a = pop(0);
+  const one = pop(8);
+  const cIn = interpolate(f, [14, 32], [0, 1], { ...clamp, easing: ease });
+  const pressed = f >= 33 && f < 38;
+  const ring = interpolate(f, [33, 50], [0, 1], clamp);
+  const typed = f < 37 ? 0 : Math.min(5, Math.floor((f - 37) / 2.2) + 1);
+  const cOut = interpolate(f, [52, 66], [0, 1], { ...clamp, easing: ease });
+  const tag = spring({ frame: f - 56, fps, config: { damping: 200 } });
+  // mientras se escribe "Click", el logo se corre para quedar centrado
+  const shift = still ? 0 : interpolate(f, [37, 52], [size * 1.25, 0], { ...clamp, easing: ease });
+  const letter = { fontFamily: DISPLAY, fontWeight: 900, fontStretch: "92%", fontSize: size, lineHeight: 1, letterSpacing: -size * 0.03 };
   return (
-    <Scene len={S.booking[1]}>
-      <AbsoluteFill style={{ alignItems: "center", paddingTop: 110 }}>
-        <div style={{ textAlign: "center", padding: "0 70px" }}>
-          <Title size={92}>Tus clientes reservan solos</Title>
-          <Sub d={8}>En un minuto, desde el celular. Sin llamarte.</Sub>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+      <div style={{ position: "relative", display: "flex", alignItems: "baseline", transform: `translateX(${shift}px)` }}>
+        <span style={{ ...letter, color: C.glow, display: "inline-block", transform: `scale(${a})`, opacity: Math.min(1, a * 1.4) }}>A</span>
+        <span style={{ ...letter, color: C.glow, display: "inline-block", transform: `translateY(${(1 - one) * 40}px) scale(${one})`, opacity: Math.min(1, one * 1.4) }}>1</span>
+        <span style={{ ...letter, color: C.paper, position: "relative", marginLeft: size * 0.04 }}>
+          {"Click".split("").map((ch, i) => (
+            <span key={i} style={{ opacity: i < typed ? 1 : 0, display: "inline-block", transform: i < typed ? "none" : "translateY(20px)" }}>
+              {ch}
+            </span>
+          ))}
+          {!still && (
+            <>
+              {/* onda del click, al lado del "1" */}
+              <span
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  top: size * 0.5,
+                  width: size * 0.5,
+                  height: size * 0.5,
+                  marginLeft: -size * 0.25,
+                  marginTop: -size * 0.25,
+                  borderRadius: "50%",
+                  border: `6px solid ${C.glow}`,
+                  opacity: ring > 0 ? 1 - ring : 0,
+                  transform: `scale(${0.2 + ring * 1.3})`,
+                }}
+              />
+              <span
+                style={{
+                  position: "absolute",
+                  left: -size * 0.06,
+                  top: size * 0.44,
+                  opacity: cIn * (1 - cOut),
+                  transform: `translate(${(1 - cIn) * 380 + cOut * 260}px, ${(1 - cIn) * 300 + cOut * 220}px)`,
+                }}
+              >
+                <Cursor size={size * 0.5} pressed={pressed} />
+              </span>
+            </>
+          )}
+        </span>
+      </div>
+      {tagline && (
+        <div style={{ marginTop: 34, opacity: still ? 1 : tag, transform: `translateY(${still ? 0 : (1 - tag) * 30}px)` }}>
+          <span style={{ fontFamily: BODY, fontWeight: 700, fontSize: size * 0.24, color: C.paper, background: C.brand, padding: `${size * 0.05}px ${size * 0.13}px`, borderRadius: 999 }}>
+            Barberías
+          </span>
         </div>
-        <div style={{ marginTop: 56, transform: `translateY(${(1 - enter) * 500}px) scale(.86)`, transformOrigin: "top center" }}>
-          <Phone>
-            {STEPS.map(([src, from, to, , taps]) => (
-              <div key={src}>
-                <Screen src={src} from={from} to={to} frame={frame} />
-                {taps.map(([x, y, at]) => (
-                  <Tap key={at} x={x} y={y} at={at} frame={frame} />
-                ))}
-              </div>
-            ))}
-          </Phone>
-        </div>
-        <StepChip key={step[0]} text={step[3]} done={step[0] === "m-confirmado"} />
-      </AbsoluteFill>
-    </Scene>
-  );
-}
-
-function StepChip({ text, done }) {
-  return (
-    <div style={{ position: "absolute", bottom: 70 }}>
-      <Rise y={24}>
-        <div
-          style={{
-            fontFamily: BODY,
-            fontWeight: 700,
-            fontSize: 40,
-            padding: "22px 40px",
-            borderRadius: 999,
-            background: done ? C.brand : C.ink,
-            color: "#fff",
-          }}
-        >
-          {text}
-        </div>
-      </Rise>
+      )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Captura de la compu dentro de una tarjeta, con zoom lento
-function Desk({ src, frame, len, from = 1, to = 1.25, origin = "50% 30%", height = 1100 }) {
-  const z = interpolate(frame, [0, len], [from, to], { ...clamp, easing: Easing.inOut(Easing.quad) });
+// Teléfono con una grabación de la app
+const PHONE_W = 640;
+const PHONE_H = (844 / 390) * PHONE_W;
+
+function Phone({ children, scale = 0.82 }) {
   return (
-    <div
-      style={{
-        width: 960,
-        height,
-        borderRadius: 36,
-        overflow: "hidden",
-        background: C.card,
-        boxShadow: "0 50px 100px -40px rgba(23,23,22,.45)",
-        border: "2px solid #e2ddd3",
-      }}
-    >
-      <Img
-        src={staticFile(`shots/${src}.png`)}
-        style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: origin, transform: `scale(${z})`, transformOrigin: origin }}
-      />
+    <div style={{ width: (PHONE_W + 28) * scale, height: (PHONE_H + 28) * scale }}>
+      <div style={{ transform: `scale(${scale})`, transformOrigin: "top left" }}>
+        <div style={{ width: PHONE_W + 28, height: PHONE_H + 28, padding: 14, borderRadius: 82, background: C.ink, boxShadow: "0 60px 120px -40px rgba(23,23,22,.55), 0 0 0 2px #3a3a37 inset" }}>
+          <div style={{ position: "relative", width: PHONE_W, height: PHONE_H, borderRadius: 68, overflow: "hidden", background: C.ink }}>{children}</div>
+        </div>
+      </div>
     </div>
   );
 }
 
-// 4. El dueño lo ve en la agenda
+function Clip({ src, startAt = 0, rate = 1 }) {
+  return (
+    <OffthreadVideo
+      src={staticFile(`clips/${src}.mp4`)}
+      startFrom={sec(startAt)}
+      playbackRate={rate}
+      muted
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+    />
+  );
+}
+
+/** Pantalla de la compu: llena el alto de la tarjeta y la "cámara" se mueve (pan y zoom).
+ *  keys: [segundo, posición horizontal 0..1, zoom] */
+function Desk({ src, rate = 1, startAt = 0, keys, height = 1180 }) {
+  const frame = useCurrentFrame();
+  const w = height * 1.6;
+  const t = keys.map((k) => sec(k[0]));
+  const x = interpolate(frame, t, keys.map((k) => k[1]), { ...clamp, easing: Easing.inOut(Easing.cubic) });
+  const z = interpolate(frame, t, keys.map((k) => k[2] ?? 1), { ...clamp, easing: Easing.inOut(Easing.cubic) });
+  return (
+    <div style={{ width: 1000, height, borderRadius: 34, overflow: "hidden", background: C.card, border: `2px solid ${C.line}`, boxShadow: "0 50px 100px -40px rgba(23,23,22,.45)", position: "relative" }}>
+      <div style={{ position: "absolute", top: 0, left: 0, width: w, height, transform: `translateX(${-x * (w - 1000)}px) scale(${z})`, transformOrigin: `${x * 100}% 40%` }}>
+        <Clip src={src} rate={rate} startAt={startAt} />
+      </div>
+    </div>
+  );
+}
+
+const Stage = ({ top = 300, children }) => (
+  <div style={{ position: "absolute", top, left: 0, right: 0, display: "flex", justifyContent: "center" }}>{children}</div>
+);
+
+// ---------------------------------------------------------------------------
+// Escenas
+function Hook() {
+  const frame = useCurrentFrame();
+  const cut = interpolate(frame, [70, 88], [0, 1], { ...clamp, easing: ease });
+  return (
+    <Scene bg={C.ink}>
+      <Img
+        src={staticFile("local-1600.webp")}
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.28, transform: `scale(${1.15 - frame * 0.001})` }}
+      />
+      <AbsoluteFill style={{ padding: "0 90px", justifyContent: "center" }}>
+        <Title color={C.paper} size={124}>¿Seguís dando</Title>
+        <Title color={C.paper} size={124} d={6}>turnos por</Title>
+        <div style={{ position: "relative", alignSelf: "flex-start" }}>
+          <Title color={C.glow} size={124} d={12}>WhatsApp?</Title>
+          <div style={{ position: "absolute", left: -10, top: "52%", height: 10, width: `${cut * 106}%`, background: C.paper, borderRadius: 6 }} />
+        </div>
+      </AbsoluteFill>
+      <Voice k="hook" />
+      <Captions k="hook" dark />
+    </Scene>
+  );
+}
+
+function Logo() {
+  return (
+    <Scene bg={C.ink}>
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingBottom: 80 }}>
+        <A1Logo from={4} />
+      </AbsoluteFill>
+      <Voice k="logo" />
+      <Captions k="logo" dark />
+    </Scene>
+  );
+}
+
+function Web() {
+  return (
+    <Scene>
+      <Head title="Diseñamos la web de tu barbería, a tu gusto" />
+      <Stage top={330}>
+        <Rise d={8} y={300}>
+          <Phone scale={0.8}>
+            <Clip src="web" startAt={1.2} rate={1.5} />
+          </Phone>
+        </Rise>
+      </Stage>
+      <Voice k="web" />
+      <Captions k="web" />
+    </Scene>
+  );
+}
+
+const BOOK_FAST = { startAt: 0.2, until: 13.3, rate: 1.6 }; // hasta tocar "Confirmar turno"
+function Booking() {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const fastLen = sec((BOOK_FAST.until - BOOK_FAST.startAt) / BOOK_FAST.rate);
+  const hit = spring({ frame: frame - fastLen - 10, fps, config: { damping: 12, mass: 0.7 } });
+  const burst = interpolate(frame, [fastLen + 6, fastLen + 40], [0, 1], clamp);
+  return (
+    <Scene>
+      <Head title="Tus clientes reservan solos" />
+      <Stage top={330}>
+        {/* aro verde cuando se confirma el turno */}
+        <div
+          style={{
+            position: "absolute",
+            top: 140,
+            width: 700,
+            height: 700,
+            borderRadius: "50%",
+            background: `radial-gradient(circle, ${C.glow}cc 0%, ${C.glow}00 65%)`,
+            opacity: burst > 0 ? 1 - burst : 0,
+            transform: `scale(${0.4 + burst * 1.7})`,
+          }}
+        />
+        <Rise d={6} y={300}>
+          <div style={{ transform: `scale(${1 + Math.max(0, hit) * 0.05})` }}>
+            <Phone scale={0.8}>
+              <Sequence durationInFrames={fastLen}>
+                <Clip src="booking" startAt={BOOK_FAST.startAt} rate={BOOK_FAST.rate} />
+              </Sequence>
+              <Sequence from={fastLen}>
+                <Clip src="booking" startAt={BOOK_FAST.until} rate={0.85} />
+              </Sequence>
+            </Phone>
+          </div>
+        </Rise>
+      </Stage>
+      <Voice k="booking" />
+      <Captions k="booking" />
+    </Scene>
+  );
+}
+
 function Panel() {
   const frame = useCurrentFrame();
+  const hint = interpolate(frame, [sec(3.4), sec(3.7), sec(5.6), sec(6)], [0, 1, 1, 0], clamp);
   return (
-    <Scene len={S.panel[1]}>
-      <AbsoluteFill style={{ alignItems: "center", paddingTop: 130 }}>
-        <div style={{ textAlign: "center", padding: "0 70px" }}>
-          <Title size={92}>Y vos lo ves al instante</Title>
-          <Sub d={8}>Agenda por día, semana y mes. Para mover un turno, lo arrastrás.</Sub>
-        </div>
-        <Rise d={14} y={120} style={{ marginTop: 70 }}>
-          <Desk src="pc-semana" frame={frame} len={S.panel[1]} from={1} to={1.5} origin="72% 55%" height={1150} />
+    <Scene>
+      <Head title="Y vos lo ves al instante" />
+      <Stage top={300}>
+        <Rise d={8} y={200}>
+          <Desk
+            src="panel"
+            height={1180}
+            keys={[
+              [0, 0.02, 1],
+              [1.5, 0.15, 1],
+              [2.4, 0.55, 1],
+              [3.5, 0.6, 1.08],
+              [5.2, 0.5, 1.08],
+              [6.2, 0.22, 1],
+              [7.6, 0.3, 1],
+              [10, 0.55, 1],
+            ]}
+          />
         </Rise>
-      </AbsoluteFill>
+      </Stage>
+      <div style={{ position: "absolute", top: 1530, left: 0, right: 0, display: "flex", justifyContent: "center", opacity: hint }}>
+        <span style={{ fontFamily: BODY, fontWeight: 700, fontSize: 40, color: "#fff", background: C.brand, padding: "16px 34px", borderRadius: 999 }}>
+          Lo arrastrás y listo
+        </span>
+      </div>
+      <Voice k="panel" />
+      <Captions k="panel" />
     </Scene>
   );
 }
 
-// 5a. Recordatorio por WhatsApp
 function Reminder() {
   const frame = useCurrentFrame();
-  const typing = frame > 18 && frame < 40;
+  const typing = frame > 18 && frame < 46;
+  const bubble = { width: 820, background: "#fff", borderRadius: "6px 34px 34px 34px", padding: "34px 38px", fontFamily: BODY, fontSize: 42, lineHeight: 1.35, color: C.ink, boxShadow: "0 8px 20px -10px rgba(0,0,0,.25)" };
   return (
-    <Scene len={S.reminder[1]} bg="#ECE5DA">
-      <AbsoluteFill style={{ padding: "150px 80px 0" }}>
-        <Title size={92}>Recordatorio automático por WhatsApp</Title>
-        <Sub d={8}>1 hora antes de cada turno. Si no puede venir, el horario se libera solo.</Sub>
-        <div style={{ marginTop: 180 }}>
-          {typing && (
-            <Rise d={18} y={20}>
-              <div style={{ ...bubble, width: 150, display: "flex", gap: 14, justifyContent: "center" }}>
-                {[0, 1, 2].map((i) => (
-                  <span key={i} style={{ width: 18, height: 18, borderRadius: 9, background: C.muted, opacity: 0.4 + 0.6 * Math.abs(Math.sin((frame + i * 6) / 6)) }} />
-                ))}
-              </div>
-            </Rise>
-          )}
-          {frame >= 40 && (
-            <Rise d={40} y={40}>
-              <div style={bubble}>
-                <p style={{ margin: 0 }}>
-                  Hola Tomás! Te esperamos <b>en 1 hora</b> en HairStyle Barbería, a las <b>10:30</b>, para tu corte y barba. ¿Venís?
-                </p>
-                <p style={{ margin: "14px 0 0", textAlign: "right", fontSize: 28, color: C.muted }}>9:30</p>
-              </div>
-              <div style={{ display: "flex", gap: 16, marginTop: 14, width: 760 }}>
-                {["Voy", "No puedo"].map((t, i) => (
-                  <div
-                    key={t}
-                    style={{
-                      ...bubble,
-                      flex: 1,
-                      textAlign: "center",
-                      color: "#1b8ad1",
-                      fontWeight: 700,
-                      padding: 26,
-                      borderRadius: 26,
-                      background: i === 0 && frame >= 90 && frame < 104 ? "#dceefa" : "#fff",
-                    }}
-                  >
-                    {t}
-                  </div>
-                ))}
-              </div>
-            </Rise>
-          )}
-          {frame >= 100 && (
-            <Rise d={100} y={30} style={{ display: "flex", justifyContent: "flex-end", marginTop: 34, width: 920 }}>
-              <div style={{ ...bubble, background: "#D9FDD3", borderRadius: "34px 6px 34px 34px", width: "auto", padding: "26px 36px" }}>Voy</div>
-            </Rise>
-          )}
-        </div>
-      </AbsoluteFill>
-    </Scene>
-  );
-}
-const bubble = {
-  width: 760,
-  background: "#fff",
-  borderRadius: "6px 34px 34px 34px",
-  padding: "34px 38px",
-  fontFamily: BODY,
-  fontSize: 40,
-  lineHeight: 1.35,
-  color: C.ink,
-  boxShadow: "0 8px 20px -10px rgba(0,0,0,.25)",
-};
-
-// 5b. Seña con Mercado Pago
-function Deposit() {
-  const frame = useCurrentFrame();
-  return (
-    <Scene len={S.deposit[1]}>
-      <AbsoluteFill style={{ padding: "150px 80px 0" }}>
-        <Title size={92}>Señas con Mercado Pago</Title>
-        <Sub d={8}>Para los servicios largos. Si no paga a tiempo, el horario se libera solo.</Sub>
-        <div style={{ display: "flex", justifyContent: "center", marginTop: 70 }}>
-          <Rise d={14} y={160}>
-            <Phone style={{ transform: "scale(.82)", transformOrigin: "top center" }}>
-              <Img src={staticFile("shots/m-sena.png")} style={{ width: "100%", height: "100%" }} />
-              <Tap x={195} y={800} at={90} frame={frame} />
-            </Phone>
-          </Rise>
-        </div>
-      </AbsoluteFill>
-    </Scene>
-  );
-}
-
-// 5c. La caja
-function Cash() {
-  const frame = useCurrentFrame();
-  return (
-    <Scene len={S.cash[1]}>
-      <AbsoluteFill style={{ padding: "150px 60px 0", alignItems: "center" }}>
-        <div style={{ padding: "0 20px", alignSelf: "stretch" }}>
-          <Title size={92}>La caja se arma sola</Title>
-          <Sub d={8}>Ingresos, gastos, formas de pago y lo que te quedó en el mes.</Sub>
-        </div>
-        <Rise d={14} y={120} style={{ marginTop: 80 }}>
-          <Desk src="pc-caja" frame={frame} len={S.cash[1]} from={1.4} to={1.1} origin="55% 30%" height={1050} />
+    <Scene bg="#ECE5DA">
+      <Head title="Recordatorio automático por WhatsApp" />
+      <div style={{ position: "absolute", top: 480, left: 90 }}>
+        <Rise d={4} y={20}>
+          <div style={{ display: "flex", alignItems: "center", gap: 22, marginBottom: 40 }}>
+            <Img src={staticFile("icon.svg")} style={{ width: 84, height: 84, borderRadius: "50%" }} />
+            <div style={{ fontFamily: BODY }}>
+              <div style={{ fontWeight: 800, fontSize: 38, color: C.ink }}>HairStyle Barbería</div>
+              <div style={{ fontSize: 28, color: C.muted }}>Cuenta de empresa</div>
+            </div>
+          </div>
         </Rise>
-      </AbsoluteFill>
+        {typing && (
+          <Rise d={18} y={20}>
+            <div style={{ ...bubble, width: 150, display: "flex", gap: 14, justifyContent: "center" }}>
+              {[0, 1, 2].map((i) => (
+                <span key={i} style={{ width: 18, height: 18, borderRadius: 9, background: C.muted, opacity: 0.4 + 0.6 * Math.abs(Math.sin((frame + i * 6) / 6)) }} />
+              ))}
+            </div>
+          </Rise>
+        )}
+        {frame >= 46 && (
+          <Rise d={46} y={40}>
+            <div style={bubble}>
+              Hola Tomás! Te esperamos <b>en 1 hora</b> en HairStyle Barbería, a las <b>10:30</b>, para tu corte y barba. ¿Venís?
+              <div style={{ marginTop: 12, textAlign: "right", fontSize: 28, color: C.muted }}>9:30</div>
+            </div>
+            <div style={{ display: "flex", gap: 16, marginTop: 14, width: 820 }}>
+              {["Voy", "No puedo"].map((t, i) => (
+                <div
+                  key={t}
+                  style={{ ...bubble, flex: 1, textAlign: "center", color: "#1b8ad1", fontWeight: 700, padding: 26, borderRadius: 26, background: i === 0 && frame >= 120 && frame < 134 ? "#dceefa" : "#fff" }}
+                >
+                  {t}
+                </div>
+              ))}
+            </div>
+          </Rise>
+        )}
+        {frame >= 134 && (
+          <Rise d={134} y={30} style={{ display: "flex", justifyContent: "flex-end", marginTop: 34, width: 900 }}>
+            <div style={{ ...bubble, background: "#D9FDD3", borderRadius: "34px 6px 34px 34px", width: "auto", padding: "26px 36px" }}>Voy</div>
+          </Rise>
+        )}
+      </div>
+      <Voice k="reminder" />
+      <Captions k="reminder" />
     </Scene>
   );
 }
 
-// 6. Todo lo demás
-const MORE = [
-  ["pc-clientes", "Clientes", "Quiénes vienen más y quiénes gastan más"],
-  ["pc-barberos", "Barberos", "Lo que hizo cada uno"],
-  ["pc-productos", "Productos", "Tu tienda, con stock"],
-];
+function Deposit() {
+  return (
+    <Scene>
+      <Head title="Señas con Mercado Pago" />
+      <Stage top={250}>
+        <Rise d={6} y={300}>
+          <Phone scale={0.84}>
+            <Clip src="sena" />
+          </Phone>
+        </Rise>
+      </Stage>
+      <Voice k="deposit" />
+      <Captions k="deposit" />
+    </Scene>
+  );
+}
+
+function Cash() {
+  return (
+    <Scene>
+      <Head title="La caja se arma sola" />
+      <Stage top={300}>
+        <Rise d={8} y={200}>
+          <Desk
+            src="caja"
+            rate={1.3}
+            height={1180}
+            keys={[
+              [0, 0.15, 1],
+              [1.4, 0.2, 1],
+              [4.2, 0.35, 1.05],
+              [6.6, 0.85, 1],
+            ]}
+          />
+        </Rise>
+      </Stage>
+      <Voice k="cash" />
+      <Captions k="cash" />
+    </Scene>
+  );
+}
+
+const MORE = ["Clientes", "Barberos", "Productos", "Abonos"];
 function More() {
   const frame = useCurrentFrame();
+  const i = Math.min(MORE.length - 1, Math.floor(Math.max(0, frame - 6) / sec(1.8)));
   return (
-    <Scene len={S.more[1]}>
-      <AbsoluteFill style={{ padding: "150px 60px 0" }}>
-        <div style={{ padding: "0 20px" }}>
-          <Title size={92}>Y todo lo demás, en el mismo lugar</Title>
-          <Sub d={8}>Cumpleaños, abonos mensuales, reseñas en Google.</Sub>
-        </div>
-        <div style={{ marginTop: 60, display: "flex", flexDirection: "column", gap: 28 }}>
-          {MORE.map(([src, t, d], i) => (
-            <Rise key={src} d={16 + i * 12} y={80}>
-              <div style={{ display: "flex", alignItems: "center", gap: 34, background: C.card, borderRadius: 32, padding: 22, border: "2px solid #e2ddd3" }}>
-                <div style={{ width: 380, height: 250, borderRadius: 20, overflow: "hidden", flexShrink: 0 }}>
-                  <Img
-                    src={staticFile(`shots/${src}.png`)}
-                    style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "55% 20%", transform: `scale(${1.25 + frame * 0.002})`, transformOrigin: "55% 30%" }}
-                  />
-                </div>
-                <div>
-                  <p style={{ margin: 0, fontFamily: DISPLAY, fontStretch: "78%", fontWeight: 800, fontSize: 58, color: C.ink }}>{t}</p>
-                  <p style={{ margin: "8px 0 0", fontFamily: BODY, fontSize: 32, lineHeight: 1.3, color: C.muted }}>{d}</p>
-                </div>
-              </div>
-            </Rise>
-          ))}
-        </div>
-      </AbsoluteFill>
+    <Scene>
+      <Head title="Y todo lo demás, en el mismo lugar" />
+      <div style={{ position: "absolute", top: 330, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 14 }}>
+        {MORE.map((t, j) => (
+          <span
+            key={t}
+            style={{ fontFamily: BODY, fontWeight: 700, fontSize: 34, padding: "10px 26px", borderRadius: 999, background: j === i ? C.ink : "transparent", color: j === i ? "#fff" : C.muted, border: `2px solid ${j === i ? C.ink : C.line}` }}
+          >
+            {t}
+          </span>
+        ))}
+      </div>
+      <Stage top={420}>
+        <Rise d={8} y={200}>
+          <Desk src="more" height={1080} keys={[[0, 0.1, 1], [8.3, 0.28, 1]]} />
+        </Rise>
+      </Stage>
+      <Voice k="more" />
+      <Captions k="more" />
     </Scene>
   );
 }
 
-// 7. Cierre
 function WaIcon({ size = 64 }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="#fff" aria-hidden="true">
@@ -520,55 +563,65 @@ function WaIcon({ size = 64 }) {
 function Cta() {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const pulse = 1 + 0.03 * Math.sin(Math.max(0, frame - 60) / 7);
-  const btn = spring({ frame: frame - 40, fps, config: { damping: 12 } });
+  const btn = spring({ frame: frame - 120, fps, config: { damping: 12 } });
+  const pulse = 1 + 0.03 * Math.sin(Math.max(0, frame - 150) / 7);
   return (
-    <Scene len={S.cta[1]} bg={C.ink}>
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", textAlign: "center", padding: 80 }}>
+    <Scene bg={C.ink}>
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", textAlign: "center", padding: "0 80px 160px" }}>
         <Rise>
-          <Logo size={160} />
+          <A1Logo still size={150} />
         </Rise>
-        <Title color={C.paper} size={128} d={8} style={{ marginTop: 60 }}>
-          Probalo gratis
-        </Title>
-        <Title color={C.glow} size={128} d={14}>
-          un mes
-        </Title>
-        <Sub color="rgba(245,242,236,.75)" d={22} size={44}>
-          Te armo la web de tu barbería con tus servicios, tus precios y tu equipo.
-        </Sub>
-        <div style={{ marginTop: 80, transform: `scale(${btn * pulse})`, opacity: btn }}>
+        <Rise d={8} style={{ marginTop: 80 }}>
+          <p style={{ margin: 0, fontFamily: BODY, fontSize: 46, color: "rgba(245,242,236,.8)" }}>
+            ¿Necesitás otra función? <b style={{ color: C.glow }}>La sumamos.</b>
+          </p>
+        </Rise>
+        <div style={{ marginTop: 50 }}>
+          <Title color={C.paper} size={132} d={50}>Probalo gratis</Title>
+          <Title color={C.glow} size={132} d={56}>7 días</Title>
+        </div>
+        <div style={{ marginTop: 70, transform: `scale(${btn * pulse})`, opacity: btn }}>
           <div style={{ display: "flex", alignItems: "center", gap: 26, background: C.brand, color: "#fff", borderRadius: 999, padding: "34px 60px", fontFamily: BODY, fontWeight: 800, fontSize: 56 }}>
             <WaIcon size={70} />
             {WHATSAPP}
           </div>
         </div>
-        <Sub color="rgba(245,242,236,.6)" d={50} size={36}>
-          Escribime por WhatsApp
-        </Sub>
       </AbsoluteFill>
+      <Voice k="cta" />
+      <Captions k="cta" dark />
     </Scene>
   );
 }
 
 // ---------------------------------------------------------------------------
-const SCENES = [
-  [Hook, S.hook],
-  [Brand, S.brand],
-  [Booking, S.booking],
-  [Panel, S.panel],
-  [Reminder, S.reminder],
-  [Deposit, S.deposit],
-  [Cash, S.cash],
-  [More, S.more],
-  [Cta, S.cta],
+// Línea de tiempo: cada escena dura lo que su voz, más un margen
+const PLAN = [
+  [Hook, "hook", 0.7],
+  [Logo, "logo", 1.3],
+  [Web, "web", 0.9],
+  [Booking, "booking", 3.0],
+  [Panel, "panel", 1.4],
+  [Reminder, "reminder", 1.0],
+  [Deposit, "deposit", 1.3],
+  [Cash, "cash", 1.2],
+  [More, "more", 0.8],
+  [Cta, "cta", 2.5],
 ];
+const TIMELINE = [];
+let cursor = 0;
+for (const [Comp, k, pad] of PLAN) {
+  const len = VOICE_AT + sec(VOZ[k].dur + pad);
+  TIMELINE.push({ Comp, k, from: cursor, len });
+  cursor += len - OVERLAP;
+}
+export const DURATION = cursor + OVERLAP;
+export const SCENES = TIMELINE.map(({ k, from, len }) => ({ k, from, len }));
 
 export function Demo() {
   useFonts();
   return (
     <AbsoluteFill style={{ background: C.ink }}>
-      {SCENES.map(([Comp, [from, len]], i) => (
+      {TIMELINE.map(({ Comp, from, len }, i) => (
         <Sequence key={i} from={from} durationInFrames={len}>
           <Comp />
         </Sequence>
