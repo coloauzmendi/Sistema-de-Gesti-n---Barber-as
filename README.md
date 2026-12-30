@@ -28,6 +28,7 @@ Una sola app, pensada primero para el celular:
 npm install
 npm run dev     # http://localhost:5173
 npm test        # pruebas de la lógica de horarios, validación y CRM
+npm run test:db # pruebas de la base (reservas, señas y permisos) en un Postgres local descartable; no hay que instalar nada más
 npm run build
 ```
 
@@ -67,5 +68,6 @@ src/
   lib/dataService.js           datos: Supabase o demo local, mismas reglas
   data/seed.js                 datos de la demo
 supabase/schema.sql            tablas, RLS, funciones públicas, auditoría
-tests/logic.test.js            pruebas
+tests/logic.test.js            pruebas de la lógica
+tests/db.test.js               pruebas de la base
 ```
