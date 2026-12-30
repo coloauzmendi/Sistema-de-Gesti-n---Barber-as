@@ -33,7 +33,7 @@ Ofrecé hacerlo vos por el local: es un plus de venta. Conviene que vos también
 - **Facturar:** con monotributo podés hacerle factura C a cada local por el abono.
 - **Mensajes de marketing:** el pedido de reseña y el saludo de cumpleaños se pueden apagar desde Editar. Si un cliente pide que no le escriban más, hay que respetarlo.
 - **Botón de arrepentimiento** (Res. 424/2020): es para ventas online a consumidores. Preguntale al abogado si aplica a las señas: la web ya devuelve la seña sola si se cancela a tiempo.
-- **Fotos:** las de la demo son de bancos de imágenes gratuitos (créditos en el pie). Cada local tiene que poner fotos propias, de su local, sus barberos y sus productos.
+- **Fotos:** las de la demo son de bancos de imágenes gratuitos (Unsplash), que no exigen créditos. Cada local tiene que poner fotos propias, de su local, sus barberos y sus productos.
 
 ---
 
