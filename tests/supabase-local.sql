@@ -22,8 +22,10 @@ create function storage.foldername(name text) returns text[] language sql immuta
   select string_to_array(name, '/')
 $$;
 
--- El caso más abierto: Supabase le da permisos a los tres roles sobre todo lo nuevo de "public".
--- Si schema.sql se olvida de sacar uno, tiene que notarse acá.
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+-- Permisos automáticos sobre lo nuevo de "public". Los proyectos viejos se los daban a todos; los
+-- nuevos (desde mayo de 2026) ya no, en las tablas. Se prueba el peor caso de cada lado:
+-- anon y authenticated los reciben (schema.sql tiene que sacarlos) y service_role no (tiene que darlos).
+-- https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;

@@ -296,3 +296,11 @@ test("dueño: ve y edita todo; la auditoría y las ventas no las puede tocar a m
   await assert.rejects(dueno("delete from auditoria_turnos"), { code: "42501" });
   await assert.rejects(dueno("insert into ventas (nombre, cantidad, precio_unit, metodo) values ('Cera', 1, 100, 'efectivo')"), { code: "42501" });
 });
+
+test("servidor: la función equipo puede leer barberos y crear el acceso de uno (proyecto nuevo de Supabase)", async () => {
+  await servidorApp("select id, nombre from barberos");
+  await servidorApp("select rol from perfiles");
+  const nuevo = "00000000-0000-0000-0000-000000000004";
+  await pool.query("insert into auth.users values ($1)", [nuevo]);
+  await servidorApp("insert into perfiles (id, nombre, rol, barbero_id) values ($1, 'Marcos', 'barbero', 'marcos')", [nuevo]);
+});
