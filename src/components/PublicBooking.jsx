@@ -40,7 +40,6 @@ import {
 } from "./ui.jsx";
 import {
   CATEGORY_PHOTO,
-  CREDITS,
   GALLERY,
   HERO,
   LOCAL,
@@ -827,24 +826,7 @@ function Site({ data, refresh, notify, toast }) {
               {config.horario_texto}
             </p>
           </div>
-          <p className="mt-10 text-[13px] text-onAccent/50">
-            Fotos de referencia:{" "}
-            {CREDITS.map(([name, url], i) => (
-              <span key={url}>
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline-offset-2 hover:underline"
-                >
-                  {name}
-                </a>
-                {i < CREDITS.length - 1 ? ", " : ""}
-              </span>
-            ))}{" "}
-            en Unsplash.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[14px] text-onAccent/65">
+          <div className="mt-10 flex flex-wrap gap-x-5 gap-y-2 text-[14px] text-onAccent/65">
             <a href="#/terminos" className="underline underline-offset-4">
               Términos y condiciones
             </a>
