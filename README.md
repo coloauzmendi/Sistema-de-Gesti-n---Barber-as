@@ -63,9 +63,11 @@ src/
   lib/booking.js               horarios libres, huecos, reglas de cancelación
   lib/crm.js                   ritmo de visitas, a quién ofrecer un hueco, fidelidad
   lib/validate.js              saneamiento, teléfonos, códigos aleatorios
+  lib/marca.js                 iniciales, ícono y vista previa con el nombre del local
   lib/links.js                 WhatsApp, calendario, CSV seguro
   lib/dataService.js           datos: Supabase o demo local, mismas reglas
   data/seed.js                 datos de la demo
+middleware.js                  vista previa del link en Vercel (WhatsApp, Instagram, Google)
 supabase/schema.sql            tablas, RLS, funciones públicas, auditoría
 tests/logic.test.js            pruebas
 ```

@@ -89,7 +89,7 @@ const normBlock = (k) => ({
 /* ------------------------------------------------------------------ */
 /* Demo local                                                          */
 /* ------------------------------------------------------------------ */
-const KEY = "agenda_demo_v12";
+const KEY = "agenda_demo_v13";
 let memory = null;
 
 function db() {
@@ -662,7 +662,7 @@ const demo = {
     return ok(row);
   },
   async uploadPhoto(file, folder) {
-    if (!["barberos", "productos"].includes(folder))
+    if (!["barberos", "productos", "local"].includes(folder))
       return fail("No se pudo subir la foto.");
     try {
       // En la demo la foto queda guardada en este navegador
@@ -1065,7 +1065,7 @@ const cloud = {
     return run(supabase.from("bloqueos").insert(row).select().single());
   },
   async uploadPhoto(file, folder) {
-    if (!["barberos", "productos"].includes(folder))
+    if (!["barberos", "productos", "local"].includes(folder))
       return fail("No se pudo subir la foto.");
     let blob;
     try {

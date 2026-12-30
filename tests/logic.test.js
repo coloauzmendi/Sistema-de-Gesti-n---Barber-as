@@ -5,6 +5,9 @@ import { buildClients, candidatesForGap, loyaltyStatus } from "../src/lib/crm.js
 import { addDaysISO, businessToUtc, isValidISODate, todayISO, weekday } from "../src/lib/time.js";
 import { cleanText, isValidName, normalizeCode, normalizePhoneAR, randomCode } from "../src/lib/validate.js";
 import { exportCsv, safeReviewLink } from "../src/lib/links.js";
+import { readFileSync } from "node:fs";
+import { htmlConMarca, iniciales } from "../src/lib/marca.js";
+import middleware from "../middleware.js";
 
 const config = { intervalo_minutos: 30, antelacion_min_horas: 0, dias_max_reserva: 30, cancelacion_min_horas: 2 };
 const allDays = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { activo: true, manana: ["09:00", "13:00"], tarde: ["16:00", "20:00"] }]));
@@ -158,4 +161,51 @@ test("cumpleaños: solo MM-DD con día real", async () => {
   assert.equal(cleanBirthday("13-01"), "");
   assert.equal(cleanBirthday("1-1"), "");
   assert.equal(cleanBirthday("03-14'; drop table x"), "");
+});
+
+test("marca: las iniciales salen del nombre del local", () => {
+  assert.equal(iniciales("HairStyle Barbería"), "HS");
+  assert.equal(iniciales("Barbería Don Pepe"), "DP");
+  assert.equal(iniciales("El Ñandú"), "Ñ");
+  assert.equal(iniciales("LOS PIBES"), "P");
+  assert.equal(iniciales("Mi barbería"), "MB");
+  assert.equal(iniciales(undefined), "");
+});
+
+const pagina = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+
+test("marca: los archivos estáticos no nombran a ningún local", () => {
+  for (const f of ["index.html", "public/manifest.webmanifest", "public/icon.svg", "src/components/ui.jsx", "src/App.jsx", "src/components/site/photos.js"])
+    assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), /hairstyle|carcara/i, f);
+});
+
+test("marca: el HTML lleva el nombre del local y escapa lo que escribe el dueño", () => {
+  const html = htmlConMarca(pagina, { nombre_negocio: `Tijera & "Co" $& <script>`, ciudad: "Rosario, Santa Fe" }, "https://tijera.com/");
+  assert.match(html, /<title>Tijera &#38; &#34;Co&#34; \$&#38; &#60;script&#62;<\/title>/);
+  assert.match(html, /og:image" content="https:\/\/tijera\.com\/og\.jpg"/);
+  assert.match(html, /Sacá tu turno online en Rosario/);
+  assert.equal(html.match(/<script/g).length, 1);
+});
+
+test("vista previa: WhatsApp ve el nombre del local; una persona, la página de siempre", async (t) => {
+  const env = { ...process.env };
+  t.after(() => { process.env = env; });
+  process.env.VITE_SUPABASE_URL = "https://prueba.supabase.co";
+  process.env.VITE_SUPABASE_ANON_KEY = "anon";
+  let baseCaida = false;
+  t.mock.method(globalThis, "fetch", async (u) => {
+    if (String(u).endsWith("/index.html")) return new Response(pagina);
+    return baseCaida ? new Response("", { status: 500 }) : Response.json({ config: { nombre_negocio: "Barbería Don Pepe" } });
+  });
+  t.mock.method(console, "error", () => {});
+  const pedir = (ua, q = "") => middleware(new Request(`https://donpepe.com/${q}`, { headers: { "user-agent": ua } }));
+
+  const html = await (await pedir("WhatsApp/2.23", "?fbclid=x")).text();
+  assert.match(html, /og:title" content="Barbería Don Pepe · Sacá tu turno"/);
+  assert.match(html, /og:url" content="https:\/\/donpepe\.com\/"/);
+  assert.doesNotMatch(html, /hairstyle/i);
+  assert.match(await (await pedir("WhatsApp/2.23", "?demo")).text(), /HairStyle Barbería/);
+  assert.equal(await pedir("Mozilla/5.0 (iPhone) Safari/604.1"), undefined);
+  baseCaida = true;
+  assert.equal(await pedir("WhatsApp/2.23"), undefined);
 });

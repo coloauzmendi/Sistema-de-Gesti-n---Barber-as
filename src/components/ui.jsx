@@ -2,10 +2,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { STATUS } from "../lib/booking.js";
 import { api } from "../lib/dataService.js";
+import { iconoMarca, iniciales } from "../lib/marca.js";
 import { supabaseUrl } from "../lib/supabase.js";
 
-/** Emblema HairStyle: monograma HS crema en un sello carbón con filete verde y navaja. Igual a public/icon.svg. */
-export function BrandMark({ size = 32 }) {
+/** Emblema del local: sus iniciales en un sello carbón con filete verde. Sin nombre (mientras carga o en el ingreso), una tijera, igual a public/icon.svg. */
+export function BrandMark({ name, size = 32 }) {
+  const letras = iniciales(name);
   return (
     <svg
       width={size}
@@ -23,22 +25,40 @@ export function BrandMark({ size = 32 }) {
         className="stroke-glow"
         strokeWidth="1.4"
       />
-      <g fill="none" className="stroke-onAccent" strokeWidth="4.6">
-        <path d="M17.5 20.5V41.5M28 20.5V41.5M17.5 31H28" />
-        <path
-          d="M46.5 23.2C45 21.4 43 20.5 40.6 20.5C37.4 20.5 35 22.4 35 25.4C35 31.6 47 29.6 47 36.4C47 39.8 44.4 41.9 40.8 41.9C38.2 41.9 35.9 40.9 34.2 38.9"
+      {letras ? (
+        <text
+          x="32"
+          y="41.5"
+          textAnchor="middle"
+          fontSize="27"
+          className="fill-onAccent font-display font-extrabold"
+        >
+          {letras}
+        </text>
+      ) : (
+        <g
+          transform="translate(17 17) scale(1.25)"
+          fill="none"
+          className="stroke-onAccent"
+          strokeWidth="2"
           strokeLinecap="round"
-        />
-      </g>
-      <path
-        d="M23 48.5H41"
-        className="stroke-glow"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-      <path d="M29.6 48.5L32 46.1L34.4 48.5L32 50.9Z" className="fill-glow" />
+          strokeLinejoin="round"
+        >
+          <circle cx="6" cy="6" r="3" />
+          <circle cx="6" cy="18" r="3" />
+          <path d="M8.12 8.12L12 12M20 4L8.12 15.88M14.8 14.8L20 20" />
+        </g>
+      )}
     </svg>
   );
+}
+
+/** Pone las iniciales del local en el ícono de la pestaña. */
+export function useBrandIcon(name) {
+  useEffect(() => {
+    const link = document.querySelector('link[rel="icon"]');
+    if (link && name) link.href = iconoMarca(name);
+  }, [name]);
 }
 
 /** Logo completo: emblema + nombre. `tone="light"` para usar sobre fotos o fondos marinos. */
@@ -46,7 +66,7 @@ export function Wordmark({ name, size = 40, tone = "dark" }) {
   const [first, ...rest] = String(name || "").split(" ");
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <BrandMark size={size} />
+      <BrandMark name={name} size={size} />
       <span className="min-w-0 leading-none">
         <span
           className={`block truncate font-display text-[21px] font-extrabold [font-stretch:80%] ${tone === "light" ? "text-onAccent" : "text-ink"}`}
@@ -87,7 +107,7 @@ export const safePhoto = (src) => {
   if (
     STORAGE_PREFIX &&
     src.startsWith(STORAGE_PREFIX) &&
-    /^(barberos|productos)\/[A-Za-z0-9_-]+\.webp$/.test(
+    /^(barberos|productos|local)\/[A-Za-z0-9_-]+\.webp$/.test(
       src.slice(STORAGE_PREFIX.length),
     )
   )

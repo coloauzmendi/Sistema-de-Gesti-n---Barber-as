@@ -37,7 +37,7 @@
 ## Pagos, fotos y datos viejos
 
 - **Señas**: el token de Mercado Pago vive solo en la Edge Function `pagos`. Cada aviso se verifica con la firma de Mercado Pago (HMAC, ventana de 10 minutos) y el pago se consulta directamente a Mercado Pago; solo cuenta si está aprobado y el monto alcanza. Pagos repetidos se ignoran; las devoluciones se marcan solo cuando Mercado Pago las confirma. El link de pago solo se pide con código + WhatsApp del turno, y la web solo acepta redirigir a `mercadopago.com`.
-- **Fotos**: bucket `fotos` público de solo lectura; solo el dueño sube, únicamente a las carpetas `barberos` y `productos`, solo WebP de hasta 1 MB (la foto se achica y se convierte en el navegador antes de subir). La base solo acepta URLs de ese bucket o de `/img`.
+- **Fotos**: bucket `fotos` público de solo lectura; solo el dueño sube, únicamente a las carpetas `barberos`, `productos` y `local`, solo WebP de hasta 1 MB (la foto se achica y se convierte en el navegador antes de subir). La base solo acepta URLs de ese bucket o de `/img`.
 - **Contraseña olvidada**: el pedido siempre responde lo mismo (no revela qué mails existen) y tiene límite de 3 cada 10 minutos.
 - **Datos viejos**: un cron diario borra turnos, clientes y auditoría de más de 2 años, como dice la política de privacidad.
 - **Borrado de turnos**: solo el dueño, y queda copia en la auditoría. Un turno con seña pagada no se borra: se cancela, para que la seña se devuelva.

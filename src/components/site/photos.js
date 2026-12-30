@@ -1,8 +1,6 @@
 // Fotos de referencia (licencia Unsplash, uso gratuito). Se sirven desde /public/img.
-// Para usar las fotos reales del local: reemplazá los archivos manteniendo el nombre.
+// Son genéricas, sin marca de ningún local. La foto del frente la sube cada dueño en Editar → El local.
 export const HERO = { src: "/img/local-1600.webp", srcSet: "/img/local-800.webp 800w, /img/local-1600.webp 1600w" };
-
-export const LOCAL = { src: "/img/local-frente.webp", alt: "Frente de HairStyle Barbería al atardecer, con el cartel iluminado y el poste de barbero" };
 
 // Foto para cada categoría de servicio (por nombre de categoría; si no está, usa "otros").
 export const CATEGORY_PHOTO = {

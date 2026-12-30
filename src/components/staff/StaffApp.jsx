@@ -17,7 +17,7 @@ import { api, mode } from "../../lib/dataService.js";
 import { buildBusy, vocab } from "../../lib/booking.js";
 import { buildClients } from "../../lib/crm.js";
 import { businessToUtc, todayISO, toHHMM, toMin } from "../../lib/time.js";
-import { BrandMark, Sheet, Toast } from "../ui.jsx";
+import { BrandMark, Sheet, Toast, useBrandIcon } from "../ui.jsx";
 import { AbonosSheet, ProductsSheet, ReviewsSheet } from "./Extras.jsx";
 import { StaffCtx } from "./context.js";
 import Login, { NewPassword } from "./Login.jsx";
@@ -90,6 +90,7 @@ function Workspace({ user, onLogout }) {
   const [tab, setTab] = useState("turnos");
   const isAdmin = user.rol === "admin";
   const knownIds = useRef(null);
+  useBrandIcon(state?.config.nombre_negocio);
 
   const notify = useCallback((message, tone = "ok", action = null) => {
     setToast({ message, tone, action });
@@ -361,7 +362,7 @@ function Workspace({ user, onLogout }) {
           aria-label="Menú del panel"
         >
           <div className="flex items-center gap-2.5 px-2">
-            <BrandMark size={36} />
+            <BrandMark name={ctx.config.nombre_negocio} size={36} />
             <div className="min-w-0 leading-tight">
               <p className="truncate font-semibold">
                 {ctx.config.nombre_negocio}
@@ -411,7 +412,7 @@ function Workspace({ user, onLogout }) {
         <header className="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur lg:hidden">
           <div className="mx-auto flex h-14 max-w-2xl items-center justify-between gap-3 px-4">
             <div className="flex min-w-0 items-center gap-2.5">
-              <BrandMark size={32} />
+              <BrandMark name={ctx.config.nombre_negocio} size={32} />
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-[15px] font-semibold">
                   {ctx.config.nombre_negocio}

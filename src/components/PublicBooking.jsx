@@ -35,6 +35,7 @@ import {
   Sheet,
   StatusPill,
   Toast,
+  useBrandIcon,
   Wordmark,
   WhatsAppIcon,
 } from "./ui.jsx";
@@ -42,7 +43,6 @@ import {
   CATEGORY_PHOTO,
   GALLERY,
   HERO,
-  LOCAL,
 } from "./site/photos.js";
 import ProductsPage from "./site/ProductsPage.jsx";
 import Legal from "./site/Legal.jsx";
@@ -53,6 +53,8 @@ export default function PublicBooking({ page = "publico" }) {
   const [loadError, setLoadError] = useState("");
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(0);
+
+  useBrandIcon(data?.config.nombre_negocio);
 
   const refresh = useCallback(async () => {
     const r = await api.loadPublic();
@@ -128,6 +130,10 @@ function Site({ data, refresh, notify, toast }) {
   const heroRef = useRef(null);
   const line2Ref = useRef(null);
 
+  useEffect(() => {
+    document.title = config.nombre_negocio;
+  }, [config.nombre_negocio]);
+
   // Menú del celular: Escape lo cierra y la página de atrás no se mueve
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -191,6 +197,7 @@ function Site({ data, refresh, notify, toast }) {
   const categories = [...new Set(services.map((s) => s.categoria))];
   const city = String(config.ciudad || "").split(",")[0];
   const solid = scrolled || menuOpen;
+  const fotoLocal = safePhoto(config.foto_local);
   const sections = [
     ["#servicios", "Servicios"],
     ["#barberos", "Barberos"],
@@ -424,7 +431,7 @@ function Site({ data, refresh, notify, toast }) {
 
           <div className="hero-inner mx-auto flex max-w-4xl flex-col items-center justify-center px-5 pb-8 pt-[76px] text-center">
             <span className="logo-spin" style={delay(3500)}>
-              <BrandMark size={76} />
+              <BrandMark name={config.nombre_negocio} size={76} />
             </span>
             {/* La tijera recorta: línea 1 de izquierda a derecha, línea 2 de vuelta, y la bajada */}
             <h1 className="hero-title mt-6 leading-[0.88] text-onAccent [font-stretch:72%]">
@@ -719,16 +726,21 @@ function Site({ data, refresh, notify, toast }) {
           className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24"
           aria-labelledby="lc-h"
         >
-          <div className="card grid grid-cols-1 overflow-hidden md:grid-cols-[auto_minmax(0,1fr)]">
-            {/* La foto entra entera en la pantalla: en el celular por ancho, en la compu por alto */}
-            <img
-              src={LOCAL.src}
-              alt={LOCAL.alt}
-              loading="lazy"
-              width="864"
-              height="1152"
-              className="block aspect-[3/4] max-h-[calc(100svh-5rem)] w-full bg-accent object-cover md:h-[min(calc(100svh-7rem),760px)] md:max-h-none md:w-auto"
-            />
+          <div
+            className={`card grid grid-cols-1 overflow-hidden ${fotoLocal ? "md:grid-cols-[auto_minmax(0,1fr)]" : ""}`}
+          >
+            {/* La foto entra entera en la pantalla: en el celular por ancho, en la compu por alto.
+                Si el local no cargó la suya, no se muestra ninguna. */}
+            {fotoLocal && (
+              <img
+                src={fotoLocal}
+                alt={`El local de ${config.nombre_negocio}`}
+                loading="lazy"
+                width="864"
+                height="1152"
+                className="block aspect-[3/4] max-h-[calc(100svh-5rem)] w-full bg-accent object-cover md:h-[min(calc(100svh-7rem),760px)] md:max-h-none md:w-auto"
+              />
+            )}
             <div className="p-6 sm:p-10 md:flex md:flex-col md:justify-center">
               <h2 id="lc-h" className="text-[38px] leading-none sm:text-[48px]">
                 Te esperamos

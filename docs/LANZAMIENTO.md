@@ -85,12 +85,14 @@ Seguí [RECORDATORIOS.md](RECORDATORIOS.md). Ahí está qué tenés que crear en
 
 Seguí [PAGOS.md](PAGOS.md): las señas (con la cuenta del local) y tu suscripción mensual para cobrarle a cada local.
 
-## 7. Los datos de HairStyle (10 min, desde el panel)
+## 7. Los datos del local (10 min, desde el panel)
 
-- **Editar → El local**: el Instagram real.
+No hay que tocar código: el emblema con las iniciales, el título, el ícono de la pestaña y la vista previa del link salen del nombre que se carga acá. En un local nuevo **no corras** `supabase/datos/hairstyle.sql`: es solo el ejemplo.
+
+- **Editar → El local**: nombre, dirección, horario, el Instagram real y la **foto del local** (si no cargás una, esa sección va sin foto).
 - **Editar → Avisos para vos**: tu WhatsApp personal.
 - **Reseñas**: el link real de Google (en Google Maps, tu local → **Pedir reseñas** → copiar link). Si todavía no lo tenés, apagá el pedido.
-- **Barberos**: teléfonos reales y **fotos propias** con "Subir foto". Las de Marcos y Nicolás son de internet.
+- **Barberos**: teléfonos reales y **fotos propias** con "Subir foto". Las de la demo son de internet.
 - **Productos**: fotos propias. Las de la demo muestran marcas que no son tuyas.
 
 ## 8. La demo para mostrar
@@ -121,4 +123,4 @@ Es lo que más reservas trae, y no lleva código.
 - [ ] Probar una seña con las credenciales de prueba de Mercado Pago, y cancelarla para ver que se devuelva.
 - [ ] Supabase → **Advisors → Security**: que no quede ningún aviso rojo.
 - [ ] Pasar [LEGAL.md](LEGAL.md) por un abogado.
-- [ ] Mandar el link por WhatsApp a alguien y ver que aparezca la foto con "Sacá tu turno" (si la dirección cambia, cambiala también en `index.html`, en las líneas `og:url` y `og:image`).
+- [ ] Mandar el link por WhatsApp a alguien y ver que aparezca la foto con "Sacá tu turno" y el nombre del local (los pone solos `middleware.js`, con cualquier dirección). WhatsApp guarda la vista previa un tiempo: si ya habías mandado el link, probá con `/?v=2` al final.

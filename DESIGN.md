@@ -3,7 +3,7 @@
 ## Identidad actual: HairStyle Barbería (2026-12-28)
 
 - **Paleta (única, en `src/index.css` :root):** minimalista. Carbón `#181817` (tinta, secciones oscuras, ticket, pie), grises cálidos y crema `#F5F2EC` de fondo. Un solo color, verde esmeralda `#1F7A57` (≈10 %), para la acción ("Sacar turno", selección) y su versión clara `--glow` `#86D6AA` sobre fondos oscuros. Rojo solo para errores y cancelar.
-- **Logo:** sello carbón con monograma HS crema y filete verde con navaja. `BrandMark` y `Wordmark` en `src/components/ui.jsx`; mismo dibujo en `public/icon.svg`.
+- **Logo:** sello carbón con filete verde y las iniciales del local en crema (HairStyle → HS), sacadas del nombre en `src/lib/marca.js`. `BrandMark` y `Wordmark` en `src/components/ui.jsx`. Sin nombre todavía (cargando, ingreso) va una tijera, igual a `public/icon.svg`.
 - **Portada:** ocupa toda la pantalla (100svh), composición centrada: emblema, "Barbería en …", título en dos líneas que suben desde una máscara, bajada, "Sacar turno" + "Enviar un mensaje" (WhatsApp) y "Próximo libre" abajo. Entradas escalonadas con `.enter`/`.reveal` y `--d` (solo transform y opacity, sin JS, desactivadas con reduced motion). Foto con zoom lento y saturación baja.
 - **Nuestros barberos:** retratos en blanco y negro (color al pasar el mouse), nombre y "Reservar". Sin especialidad: todos hacen todo. La foto se carga en Ajustes (solo rutas /img/...).
 - **Mis turnos:** botón del encabezado que abre una ventana (no hay sección en la página).

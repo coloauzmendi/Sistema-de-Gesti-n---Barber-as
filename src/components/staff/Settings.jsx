@@ -617,6 +617,8 @@ function ShopSheet({ open, onClose }) {
   const [err, setErr] = useState("");
   const saveCfg = useConfigSave(onClose);
   if (!d) return null;
+  // Una base sin el schema.sql nuevo todavía no tiene esta columna
+  const conFoto = "foto_local" in s.config;
   const save = () => {
     const nombre = cleanText(d.nombre_negocio, LIMITS.short);
     if (nombre.length < 2) return setErr("Poné el nombre del local.");
@@ -638,6 +640,7 @@ function ShopSheet({ open, onClose }) {
         .join("\n\n")
         .slice(0, 600),
       telefono_whatsapp: wa,
+      ...(conFoto && { foto_local: safePhoto(d.foto_local) || "" }),
     });
   };
   const txt = (k, label, max = LIMITS.short) => (
@@ -697,6 +700,14 @@ function ShopSheet({ open, onClose }) {
             onChange={(e) => set("texto_local", e.target.value)}
           />
         </Field>
+        {conFoto && (
+          <PhotoPicker
+            label="Foto del local (parada, se ve al lado de “Te esperamos”)"
+            folder="local"
+            value={d.foto_local}
+            onChange={(v) => set("foto_local", v)}
+          />
+        )}
         <Field label="Rubro" id="cf-rubro">
           <select
             id="cf-rubro"
