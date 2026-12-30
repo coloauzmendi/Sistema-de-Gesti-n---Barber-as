@@ -13,6 +13,7 @@ export const INITIAL_CONFIG = {
   alias_pago: "hairstyle.barberia",
   texto_local:
     "Acá no hay apuro. Te sentás, charlamos un rato qué querés y recién ahí agarramos la máquina. Podés traer una foto de referencia, si no, te tiramos un par de ideas según tu pelo y cómo lo peinás todos los días.\n\nHay café, mate y buena música. Y si un día se te complica venir, mandanos un WhatsApp y te lo pasamos para otro día, sin drama.",
+  foto_local: "/img/local-frente.webp",
   horario_texto: "Martes a sábado, de 9 a 13 y de 16 a 20:30",
   intervalo_minutos: 30,
   antelacion_min_horas: 1,

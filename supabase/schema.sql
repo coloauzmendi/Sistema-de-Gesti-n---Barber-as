@@ -213,6 +213,8 @@ alter table public.configuracion add column if not exists aviso_turno_nuevo bool
 alter table public.configuracion add column if not exists resumen_semanal boolean not null default true;
 alter table public.configuracion add column if not exists cumple_auto boolean not null default true;
 alter table public.configuracion add column if not exists resumen_enviado date;
+-- Foto del frente o del salón, al lado de "Te esperamos" (vacía: no se muestra ninguna)
+alter table public.configuracion add column if not exists foto_local text not null default '';
 alter table public.servicios add column if not exists sena integer not null default 0 check (sena between 0 and 10000000);
 alter table public.turnos add column if not exists sena_monto integer not null default 0 check (sena_monto between 0 and 10000000);
 alter table public.turnos add column if not exists sena_estado text check (sena_estado in ('pendiente', 'pagada', 'vencida', 'devolver', 'devuelta'));
@@ -578,7 +580,7 @@ begin
     'config', jsonb_build_object(
       'rubro', cfg.rubro, 'nombre_negocio', cfg.nombre_negocio, 'bajada', cfg.bajada,
       'direccion', cfg.direccion, 'ciudad', cfg.ciudad, 'telefono_whatsapp', cfg.telefono_whatsapp,
-      'instagram', cfg.instagram, 'alias_pago', cfg.alias_pago, 'texto_local', cfg.texto_local, 'horario_texto', cfg.horario_texto,
+      'instagram', cfg.instagram, 'alias_pago', cfg.alias_pago, 'texto_local', cfg.texto_local, 'foto_local', cfg.foto_local, 'horario_texto', cfg.horario_texto,
       'intervalo_minutos', cfg.intervalo_minutos, 'antelacion_min_horas', cfg.antelacion_min_horas,
       'cancelacion_min_horas', cfg.cancelacion_min_horas, 'dias_max_reserva', cfg.dias_max_reserva,
       'pagos_online', cfg.pagos_online, 'sena_minutos', cfg.sena_minutos),
@@ -1108,7 +1110,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- Fotos que sube el dueño (barberos y productos)
+-- Fotos que sube el dueño (barberos, productos y el local)
 -- ---------------------------------------------------------------------
 -- Carpeta pública "fotos": cualquiera puede VER las fotos (salen en la web), pero solo el
 -- dueño puede subir, cambiar o borrar. Solo WebP de hasta 1 MB (la app las achica antes).
@@ -1119,7 +1121,7 @@ on conflict (id) do update set public = true, file_size_limit = 1048576, allowed
 drop policy if exists fotos_subir on storage.objects;
 create policy fotos_subir on storage.objects for insert to authenticated
   with check (bucket_id = 'fotos' and public.es_admin()
-              and (storage.foldername(name))[1] in ('barberos', 'productos'));
+              and (storage.foldername(name))[1] in ('barberos', 'productos', 'local'));
 drop policy if exists fotos_cambiar on storage.objects;
 create policy fotos_cambiar on storage.objects for update to authenticated
   using (bucket_id = 'fotos' and public.es_admin())
@@ -1137,6 +1139,10 @@ alter table public.productos drop constraint if exists productos_foto_check;
 alter table public.productos add constraint productos_foto_check check (
   foto ~ '^(/img/[A-Za-z0-9_-]+\.(webp|jpg|png))?$'
   or foto ~ '^https://[a-z0-9]+\.supabase\.co/storage/v1/object/public/fotos/productos/[A-Za-z0-9_-]+\.webp$');
+alter table public.configuracion drop constraint if exists configuracion_foto_local_check;
+alter table public.configuracion add constraint configuracion_foto_local_check check (
+  foto_local ~ '^(/img/[A-Za-z0-9_-]+\.(webp|jpg|png))?$'
+  or foto_local ~ '^https://[a-z0-9]+\.supabase\.co/storage/v1/object/public/fotos/local/[A-Za-z0-9_-]+\.webp$');
 
 -- ---------------------------------------------------------------------
 -- Señas con Mercado Pago

@@ -32,8 +32,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title =
-      route === "equipo" ? "Agenda del equipo" : "HairStyle Barbería";
+    // En la web pública, cada página pone el título con el nombre del local
+    if (route === "equipo") document.title = "Agenda del equipo";
   }, [route]);
 
   if (route === "equipo") {
