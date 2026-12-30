@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildBusy, canClientCancel, firstAvailable, gapsFor, overlapsAny, slotsFor, slotsForAny } from "../src/lib/booking.js";
+import { buildBusy, canClientCancel, firstAvailable, gapsFor, keptDeposit, overlapsAny, skipsDeposit, slotsFor, slotsForAny } from "../src/lib/booking.js";
 import { buildClients, candidatesForGap, loyaltyStatus } from "../src/lib/crm.js";
 import { addDaysISO, businessToUtc, isValidISODate, todayISO, weekday } from "../src/lib/time.js";
 import { cleanText, isValidName, normalizeCode, normalizePhoneAR, randomCode } from "../src/lib/validate.js";
@@ -97,6 +97,27 @@ test("cancelación respeta el plazo", () => {
   assert.equal(canClientCancel(b, config, now.getTime()), false); // falta menos de 2 h
   assert.equal(canClientCancel({ ...b, hora_inicio: "18:00" }, config, now.getTime()), true);
   assert.equal(canClientCancel({ ...b, hora_inicio: "18:00", estado: "completado" }, config, now.getTime()), false);
+});
+
+test("seña: si no vino queda para el local; en cualquier otro caso no", () => {
+  const b = { estado: "no_asistio", sena_estado: "pagada", sena_monto: 8000 };
+  assert.equal(keptDeposit(b), 8000);
+  assert.equal(keptDeposit({ ...b, estado: "completado" }), 0); // ya está dentro de lo cobrado
+  assert.equal(keptDeposit({ ...b, estado: "cancelado", sena_estado: "devuelta" }), 0);
+  assert.equal(keptDeposit({ estado: "no_asistio" }), 0);
+});
+
+test("seña: no se saltea cambiando de servicio", () => {
+  const cfg = { pagos_online: true };
+  const color = { id: "color", precio: 40000, sena: 8000 };
+  const sinSena = { servicio_id: "corte", sena_estado: null, sena_monto: 0 };
+  assert.equal(skipsDeposit(sinSena, color, cfg), true);
+  assert.equal(skipsDeposit(sinSena, color, { pagos_online: false }), false);
+  assert.equal(skipsDeposit(sinSena, { id: "barba", precio: 6000, sena: 0 }, cfg), false);
+  assert.equal(skipsDeposit({ ...sinSena, servicio_id: "color" }, color, cfg), false); // solo cambia el horario
+  assert.equal(skipsDeposit({ servicio_id: "x", sena_estado: "pagada", sena_monto: 8000 }, color, cfg), false);
+  assert.equal(skipsDeposit({ servicio_id: "x", sena_estado: "pagada", sena_monto: 5000 }, color, cfg), true);
+  assert.equal(skipsDeposit({ servicio_id: "x", sena_estado: "devuelta", sena_monto: 8000 }, color, cfg), true);
 });
 
 test("CRM: ritmo de visitas y clientes para recuperar", () => {

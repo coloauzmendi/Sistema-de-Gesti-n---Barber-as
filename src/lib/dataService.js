@@ -10,6 +10,7 @@ import {
   canClientCancel,
   endTime,
   overlapsAny,
+  skipsDeposit,
   slotsFor,
 } from "./booking.js";
 import {
@@ -418,6 +419,10 @@ const demo = {
       b.id,
     );
     if (!v.ok) return v;
+    if (skipsDeposit(b, v.data.service, state.config))
+      return fail(
+        "Ese servicio se reserva con seña. Cancelá este turno y sacá uno nuevo.",
+      );
     Object.assign(b, {
       barbero_id: v.data.barber.id,
       servicio_id: v.data.service.id,

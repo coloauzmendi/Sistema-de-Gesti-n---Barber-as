@@ -2,15 +2,13 @@
 //
 // Meta llama a esta función (webhook) cuando el cliente toca "Voy" o "No puedo".
 //  - "Voy": el turno queda confirmado y en el panel se ve "Viene".
-//  - "No puedo": el turno se cancela, el horario queda libre y se le avisa al primero
-//    de la lista de espera de ese día con la plantilla turno_liberado.
+//  - "No puedo": el turno se cancela, el horario queda libre y la función recordatorios
+//    le avisa al primero de la lista de espera de ese día.
 //
 // Secretos (con `supabase secrets set`, nunca en variables VITE_*):
 //   WHATSAPP_VERIFY_TOKEN   clave al azar que se pega también en la configuración del webhook en Meta
 //   WHATSAPP_APP_SECRET     "clave secreta de la app" de Meta: con ella se verifica cada llamado
-//   WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WHATSAPP_LANG   los mismos de la función recordatorios
-//   WHATSAPP_TEMPLATE_LIBERADO   plantilla para la lista de espera (por defecto: turno_liberado)
-//   SITIO_URL               dirección de la web de reservas, para el link del mensaje
+//   WHATSAPP_TOKEN, WHATSAPP_PHONE_ID   los mismos de la función recordatorios
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -85,7 +83,6 @@ Deno.serve(async (req) => {
   }
 
   const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
-  const sitio = /^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9\/#._-]*)?$/.test(env("SITIO_URL")) ? env("SITIO_URL") : "";
 
   for (const entry of body?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
@@ -107,22 +104,6 @@ Deno.serve(async (req) => {
           await contestar(tel, `¡Genial! Te esperamos en ${data.negocio}.`);
         } else {
           await contestar(tel, "Listo, liberamos el horario. ¡Gracias por avisar! Cuando quieras, sacás otro turno desde la web.");
-          const e = data.espera;
-          if (e && sitio) {
-            await enviar(e.telefono, {
-              type: "template",
-              template: {
-                name: env("WHATSAPP_TEMPLATE_LIBERADO", "turno_liberado"),
-                language: { code: env("WHATSAPP_LANG", "es_AR") },
-                components: [
-                  {
-                    type: "body",
-                    parameters: [String(e.nombre).split(" ")[0], e.fecha, e.hora, data.negocio, sitio].map((text) => ({ type: "text", text })),
-                  },
-                ],
-              },
-            });
-          }
         }
       }
     }
