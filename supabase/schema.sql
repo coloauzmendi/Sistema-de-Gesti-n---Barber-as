@@ -233,6 +233,17 @@ create table if not exists public.lista_espera (
   creado_en timestamptz not null default now()
 );
 
+-- Horarios que se liberaron por una cancelación, hasta que la función recordatorios le avisa
+-- al primero de la lista de espera (los carga trg_liberar_horario). Nadie los lee desde la web.
+create table if not exists public.horarios_liberados (
+  barbero_id text not null references public.barberos(id) on delete cascade,
+  fecha date not null,
+  hora_inicio time not null,
+  hora_fin time not null,
+  cliente_telefono text not null default '', -- quien canceló: a esa persona no se le ofrece
+  primary key (barbero_id, fecha, hora_inicio)
+);
+
 -- Gastos del local (alquiler, luz...): solo el dueño
 create table if not exists public.gastos (
   id text primary key default ('gst-' || gen_random_uuid()),
@@ -433,6 +444,27 @@ drop trigger if exists trg_auditar_turnos on public.turnos;
 create trigger trg_auditar_turnos after insert or update or delete on public.turnos
 for each row execute function public._auditar_turno();
 
+-- Cualquier cancelación de un turno que todavía no empezó (por la web, por WhatsApp, del local, o
+-- porque el dueño lo borra) anota el horario libre para avisarle a la lista de espera.
+create or replace function public._liberar_horario() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if old.estado in ('confirmado', 'en_silla') and (old.fecha + old.hora_inicio) > public._ahora() then
+    insert into public.horarios_liberados (barbero_id, fecha, hora_inicio, hora_fin, cliente_telefono)
+    values (old.barbero_id, old.fecha, old.hora_inicio, old.hora_fin, old.cliente_telefono)
+    on conflict (barbero_id, fecha, hora_inicio)
+      do update set hora_fin = excluded.hora_fin, cliente_telefono = excluded.cliente_telefono;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists trg_liberar_horario on public.turnos;
+create trigger trg_liberar_horario after update of estado on public.turnos
+for each row when (new.estado = 'cancelado') execute function public._liberar_horario();
+drop trigger if exists trg_liberar_horario_borrado on public.turnos;
+create trigger trg_liberar_horario_borrado after delete on public.turnos
+for each row execute function public._liberar_horario();
+
 -- ---------------------------------------------------------------------
 -- Row Level Security
 -- ---------------------------------------------------------------------
@@ -446,6 +478,7 @@ alter table public.clientes enable row level security;
 alter table public.lista_espera enable row level security;
 alter table public.auditoria_turnos enable row level security;
 alter table public.limites_publicos enable row level security;
+alter table public.horarios_liberados enable row level security;
 alter table public.gastos enable row level security;
 alter table public.planes enable row level security;
 alter table public.abonados enable row level security;
@@ -458,7 +491,7 @@ revoke all on all tables in schema public from anon;
 revoke all on all functions in schema public from anon, public;
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
-revoke all on public.limites_publicos from authenticated;
+revoke all on public.limites_publicos, public.horarios_liberados from authenticated;
 revoke insert, update, delete on public.auditoria_turnos from authenticated;
 
 -- configuración
@@ -851,6 +884,7 @@ declare
   t public.turnos;
   srv public.servicios;
   brb public.barberos;
+  cfg public.configuracion;
   fin time;
 begin
   t := public._buscar_turno(p_codigo, p_telefono);
@@ -861,6 +895,13 @@ begin
   select * into srv from public.servicios where id = p_servicio_id and activo;
   select * into brb from public.barberos where id = p_barbero_id and activo;
   if srv.id is null or brb.id is null then raise exception 'Ese servicio o profesional ya no está disponible.'; end if;
+  -- Un cambio de servicio no puede saltearse la seña: la que ya tiene el turno (pagada, o por
+  -- pagar) tiene que alcanzar para el servicio nuevo.
+  select * into cfg from public.configuracion where id = 1;
+  if srv.id <> t.servicio_id and cfg.pagos_online
+     and least(srv.sena, srv.precio) > (case when t.sena_estado in ('pagada', 'pendiente') then t.sena_monto else 0 end) then
+    raise exception 'Ese servicio se reserva con seña. Cancelá este turno y sacá uno nuevo.';
+  end if;
   perform public._candado_dia(p_fecha);
   fin := public._validar_horario(srv, brb, p_fecha, p_hora, t.id);
   update public.turnos set barbero_id = brb.id, servicio_id = srv.id, servicio_nombre = srv.nombre,
@@ -1008,12 +1049,11 @@ end;
 $$;
 
 -- Respuesta del cliente al recordatorio ("Voy" / "No puedo"). Solo vale si el WhatsApp que
--- responde es el del turno. Con "No puedo" se cancela y se avisa al primero de la lista de espera.
+-- responde es el del turno. Con "No puedo" se cancela (y, como en toda cancelación, se avisa a la lista de espera).
 create or replace function public._responder_recordatorio(p_turno_id text, p_telefono text, p_respuesta text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   t public.turnos;
-  e public.lista_espera;
 begin
   if p_respuesta not in ('voy', 'no_puede') then return jsonb_build_object('ok', false); end if;
   select * into t from public.turnos
@@ -1025,19 +1065,54 @@ begin
     return jsonb_build_object('ok', true, 'respuesta', 'voy', 'negocio', (select nombre_negocio from public.configuracion where id = 1));
   end if;
   update public.turnos set respuesta_cliente = 'no_puede', estado = 'cancelado' where id = t.id;
-  select * into e from public.lista_espera
-   where estado = 'pendiente' and fecha = t.fecha and (barbero_id is null or barbero_id = t.barbero_id)
-   order by creado_en limit 1 for update skip locked;
-  if e.id is not null then
-    update public.lista_espera set estado = 'avisado' where id = e.id;
-  end if;
   return jsonb_build_object('ok', true, 'respuesta', 'no_puede',
-    'negocio', (select nombre_negocio from public.configuracion where id = 1),
-    'espera', case when e.id is null then null else jsonb_build_object(
-      'nombre', e.cliente_nombre, 'telefono', e.cliente_telefono, 'fecha', to_char(t.fecha, 'DD/MM'),
-      'hora', to_char(t.hora_inicio, 'HH24:MI')) end);
+    'negocio', (select nombre_negocio from public.configuracion where id = 1));
 end;
 $$;
+
+-- Lista de espera: por cada horario liberado que sigue libre, el primero anotado para ese día
+-- (y ese profesional, si eligió uno). Se marca en la misma operación para no avisar dos veces.
+create or replace function public._esperas_a_avisar()
+returns table (espera_id text, nombre text, telefono text, fecha text, hora text, negocio text)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  h public.horarios_liberados;
+  e public.lista_espera;
+begin
+  for h in delete from public.horarios_liberados returning * loop
+    -- Ya pasó, se volvió a ocupar, el local lo bloqueó o el profesional ya no atiende
+    continue when (h.fecha + h.hora_inicio) <= public._ahora()
+      or not exists (select 1 from public.barberos b where b.id = h.barbero_id and b.activo)
+      or exists (select 1 from public.turnos t
+                  where t.barbero_id = h.barbero_id and t.fecha = h.fecha
+                    and t.estado not in ('cancelado', 'no_asistio')
+                    and t.hora_inicio < h.hora_fin and t.hora_fin > h.hora_inicio)
+      or exists (select 1 from public.bloqueos k
+                  where k.fecha = h.fecha and (k.barbero_id is null or k.barbero_id = h.barbero_id)
+                    and (k.hora_inicio is null or (k.hora_inicio < h.hora_fin and k.hora_fin > h.hora_inicio)));
+    select * into e from public.lista_espera l
+     where l.estado = 'pendiente' and l.fecha = h.fecha
+       and (l.barbero_id is null or l.barbero_id = h.barbero_id)
+       and l.cliente_telefono <> h.cliente_telefono
+     order by l.creado_en limit 1 for update skip locked;
+    continue when e.id is null;
+    update public.lista_espera set estado = 'avisado' where id = e.id;
+    return query select e.id, e.cliente_nombre, e.cliente_telefono, to_char(h.fecha, 'DD/MM'),
+      to_char(h.hora_inicio, 'HH24:MI'), (select c.nombre_negocio from public.configuracion c where c.id = 1);
+  end loop;
+end;
+$$;
+
+-- Si WhatsApp rechazó el envío, la persona vuelve a quedar en espera.
+create or replace function public._espera_fallida(p_espera_id text) returns void
+language sql security definer set search_path = '' as $$
+  update public.lista_espera set estado = 'pendiente' where id = p_espera_id and estado = 'avisado'
+$$;
+
+revoke all on function public._esperas_a_avisar() from public, anon, authenticated;
+revoke all on function public._espera_fallida(text) from public, anon, authenticated;
+grant execute on function public._esperas_a_avisar(), public._espera_fallida(text) to service_role;
 
 revoke all on function public._resenas_a_pedir() from public, anon, authenticated;
 revoke all on function public._responder_recordatorio(text, text, text) from public, anon, authenticated;
@@ -1265,6 +1340,9 @@ begin
     cfg.whatsapp_dueno::text, cfg.nombre_negocio::text,
     (coalesce((select sum(coalesce(t.cobrado, t.precio) + t.propina) from public.turnos t
                where t.estado = 'completado' and t.fecha between desde and hasta), 0)
+     -- Señas de los que no vinieron: quedan para el local (igual que en la Caja)
+     + coalesce((select sum(t.sena_monto) from public.turnos t
+                 where t.estado = 'no_asistio' and t.sena_estado = 'pagada' and t.fecha between desde and hasta), 0)
      + coalesce((select sum(v.cantidad * v.precio_unit) from public.ventas v where v.fecha between desde and hasta), 0)
      + coalesce((select sum(p.monto) from public.pagos_abono p where p.fecha between desde and hasta), 0))::integer,
     (select count(*) from public.turnos t where t.estado = 'completado' and t.fecha between desde and hasta)::integer,
@@ -1309,6 +1387,7 @@ begin
    where c.actualizado_en < now() - interval '730 days'
      and not exists (select 1 from public.turnos t where t.cliente_telefono = c.telefono);
   delete from public.lista_espera where fecha < public._hoy() - 30;
+  delete from public.horarios_liberados where fecha < public._hoy();
   delete from public.auditoria_turnos where creado_en < now() - interval '730 days';
 end;
 $$;

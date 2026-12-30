@@ -25,6 +25,18 @@ export const PAY_METHODS = [
   { id: "tarjeta", label: "Tarjeta" },
 ];
 
+/** Seña que quedó para el local porque el cliente no vino. */
+export const keptDeposit = (b) =>
+  b.estado === "no_asistio" && b.sena_estado === "pagada" ? Number(b.sena_monto) || 0 : 0;
+
+/** ¿Cambiar el turno a este servicio se saltearía la seña? (igual que publico_reprogramar en la base) */
+export function skipsDeposit(booking, service, config) {
+  if (!config?.pagos_online || service.id === booking.servicio_id) return false;
+  const needed = Math.min(Number(service.sena) || 0, Number(service.precio) || 0);
+  const covered = ["pagada", "pendiente"].includes(booking.sena_estado) ? Number(booking.sena_monto) || 0 : 0;
+  return needed > covered;
+}
+
 // Vocabulario por rubro: el mismo sistema sirve a barberías, peluquerías y centros de estética.
 export const RUBROS = {
   barberia: { pro: "barbero", pros: "barberos", Pro: "Barbero", Pros: "Barberos", local: "barbería" },

@@ -15,7 +15,8 @@ Dos cosas distintas:
 - **Si paga:** el turno queda confirmado y en la ficha del turno dice "Seña pagada con Mercado Pago". La Caja cobra solo el resto.
 - **Si no paga a tiempo:** el horario se libera solo.
 - **Si cancela a tiempo** (con la anticipación de "Reglas para reservar"): la seña se le devuelve sola por Mercado Pago.
-- **Si no viene, o cancela tarde:** la seña queda para el local.
+- **Si no viene, o cancela tarde:** la seña queda para el local. Si marcás "No vino", figura sola en la Caja y en el resumen semanal.
+- **Si quiere pasar a un servicio que pide más seña:** no se puede desde un turno ya sacado. Tiene que cancelarlo y reservar el otro, pagando su seña.
 - Con una seña pagada, el dueño no puede "Borrar" el turno, solo "Cancelarlo", así la seña se devuelve y no se pierde la plata de nadie.
 
 Mercado Pago cobra su comisión de siempre por cada pago (la ves en tu cuenta, en *Costos*). No se aceptan Rapipago ni Pago Fácil: tardan días y la seña vence en minutos.

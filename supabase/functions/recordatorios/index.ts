@@ -7,6 +7,7 @@
 //  3. Aviso al dueño por cada turno nuevo que se saca por la web.
 //  4. Resumen de la semana al dueño, los lunes desde las 9.
 //  5. Saludo de cumpleaños a los clientes, desde las 10.
+//  6. Aviso al primero de la lista de espera por cada horario que se canceló.
 //
 // Secretos (se cargan con `supabase secrets set`, NUNCA en variables VITE_*):
 //   CRON_SECRET          clave larga al azar que comparte con el cron
@@ -17,7 +18,8 @@
 //   WHATSAPP_TEMPLATE_AVISO    aviso al dueño de un turno nuevo (por defecto: aviso_turno_nuevo)
 //   WHATSAPP_TEMPLATE_RESUMEN  resumen semanal al dueño (por defecto: resumen_semanal)
 //   WHATSAPP_TEMPLATE_CUMPLE   saludo de cumpleaños (por defecto: saludo_cumple)
-//   SITIO_URL            dirección de la web, para el link del saludo de cumpleaños
+//   WHATSAPP_TEMPLATE_LIBERADO  aviso a la lista de espera (por defecto: turno_liberado)
+//   SITIO_URL            dirección de la web, para el link del cumpleaños y de la lista de espera
 //   WHATSAPP_LANG        idioma de la plantilla (por defecto: es_AR)
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY los pone Supabase solo.
 
@@ -53,6 +55,7 @@ const json = (body: unknown, status = 200) =>
 type Resena = { turno_id: string; nombre: string; telefono: string; negocio: string; link: string };
 type Nuevo = { telefono: string; cliente: string; servicio: string; fecha: string; hora: string; barbero: string };
 type Resumen = { telefono: string; negocio: string; facturado: number; atendidos: number; no_vinieron: number; gastos: number };
+type Espera = { espera_id: string; nombre: string; telefono: string; fecha: string; hora: string; negocio: string };
 type Cumple = { telefono: string; nombre: string; negocio: string };
 
 // Los parámetros de una plantilla no pueden tener saltos de línea ni ser larguísimos
@@ -119,11 +122,30 @@ Deno.serve(async (req) => {
       await db.rpc("_recordatorio_fallido", { p_turno_id: p.turno_id });
     }
   }
-  // Pedidos de reseña (si el dueño los prendió en Editar). Si falla, no se reintenta:
-  // mejor no pedir que pedir dos veces.
   // Turnos que ya terminaron: quedan atendidos y cobrados solos (por si no hay pg_cron)
   await db.rpc("completar_turnos_pasados");
 
+  // Horarios cancelados que siguen libres: se le ofrece al primero de la lista de espera.
+  // Sin la dirección de la web el mensaje no sirve: no se toca la lista.
+  let esperas = 0;
+  if (env("SITIO_URL")) {
+    const liberados = await db.rpc("_esperas_a_avisar");
+    for (const e of (liberados.data ?? []) as Espera[]) {
+      let ok = false;
+      try {
+        ok = await plantilla(e.telefono, env("WHATSAPP_TEMPLATE_LIBERADO", "turno_liberado"), [
+          { type: "body", parameters: texto([primerNombre(e.nombre), e.fecha, e.hora, e.negocio, env("SITIO_URL")]) },
+        ]);
+      } catch {
+        ok = false;
+      }
+      if (ok) esperas++;
+      else await db.rpc("_espera_fallida", { p_espera_id: e.espera_id });
+    }
+  }
+
+  // Pedidos de reseña (si el dueño los prendió en Editar). Si falla, no se reintenta:
+  // mejor no pedir que pedir dos veces.
   let resenas = 0;
   const pedidos = await db.rpc("_resenas_a_pedir");
   for (const r of (pedidos.data ?? []) as Resena[]) {
@@ -175,5 +197,5 @@ Deno.serve(async (req) => {
   }
 
   // Sin datos de clientes en la respuesta ni en los registros
-  return json({ enviados, fallidos, resenas, avisos, cumples });
+  return json({ enviados, fallidos, esperas, resenas, avisos, cumples });
 });

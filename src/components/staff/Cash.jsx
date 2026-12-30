@@ -10,9 +10,15 @@ import {
   ChevronLeft,
   ChevronRight,
   ShoppingBag,
+  Smartphone,
   Trash2,
 } from "lucide-react";
-import { formatARS, PAY_METHODS, STATUS } from "../../lib/booking.js";
+import {
+  formatARS,
+  keptDeposit,
+  PAY_METHODS,
+  STATUS,
+} from "../../lib/booking.js";
 import { exportCsv } from "../../lib/links.js";
 import {
   addDaysISO,
@@ -35,7 +41,13 @@ const METHOD_ICON = {
   efectivo: Banknote,
   transferencia: Landmark,
   tarjeta: CreditCard,
+  mercadopago: Smartphone,
 };
+// Las señas entran solas por Mercado Pago: no es una forma de pago que se elija a mano
+const CASH_METHODS = [
+  ...PAY_METHODS,
+  { id: "mercadopago", label: "Mercado Pago" },
+];
 
 const amount = (b) => Number(b.cobrado ?? b.precio) || 0;
 const tip = (b) => Number(b.propina) || 0;
@@ -113,6 +125,21 @@ export default function Cash() {
         b,
       }));
     if (s.isAdmin) {
+      // No vino: la seña que pagó queda para el local
+      s.bookings.forEach((b) => {
+        const monto = keptDeposit(b);
+        if (monto)
+          list.push({
+            id: b.id,
+            fecha: b.fecha,
+            hora: b.hora_inicio,
+            monto,
+            metodo: "mercadopago",
+            tipo: "sena",
+            concepto: `Seña de ${b.servicio_nombre}`,
+            detalle: `${b.cliente_nombre}, no vino`,
+          });
+      });
       (s.ventas || []).forEach((v) =>
         list.push({
           id: v.id,
@@ -151,12 +178,12 @@ export default function Cash() {
     const total = sum(money);
     const tips = done.reduce((t, b) => t + tip(b), 0);
     const prev = sum(entries.filter((e) => within(e, prevFrom, prevTo)));
-    const byMethod = PAY_METHODS.map((m) => {
+    const byMethod = CASH_METHODS.map((m) => {
       const list = money.filter((e) => e.metodo === m.id && e.monto > 0);
       return { ...m, n: list.length, total: sum(list) };
-    });
+    }).filter((m) => m.id !== "mercadopago" || m.n);
     const byType = {
-      turno: sum(money.filter((e) => e.tipo === "turno")),
+      turno: sum(money.filter((e) => ["turno", "sena"].includes(e.tipo))),
       producto: sum(money.filter((e) => e.tipo === "producto")),
       abono: sum(money.filter((e) => e.tipo === "abono")),
     };
@@ -212,7 +239,10 @@ export default function Cash() {
             paidTurns.reduce((t, b) => t + amount(b), 0) / paidTurns.length,
           )
         : 0,
-      lost: noShow.reduce((t, b) => t + (Number(b.precio) || 0), 0),
+      lost: noShow.reduce(
+        (t, b) => t + (Number(b.precio) || 0) - keptDeposit(b),
+        0,
+      ),
       noShows: noShow.length,
       toCome: pending.reduce((t, b) => t + (Number(b.precio) || 0), 0),
     };
@@ -260,9 +290,9 @@ export default function Cash() {
           s.pro(b.barbero_id)?.nombre || "",
           b.servicio_nombre,
           b.precio,
-          b.cobrado ?? "",
+          b.cobrado ?? (keptDeposit(b) || ""),
           b.propina || 0,
-          b.pago_metodo || "",
+          b.pago_metodo || (keptDeposit(b) ? "mercadopago" : ""),
           STATUS[b.estado]?.label || b.estado,
           b.origen,
         ]),
@@ -655,6 +685,7 @@ const fmtShortDate = (iso) => {
 
 const TYPE_LABEL = {
   turno: "Turno",
+  sena: "Seña",
   producto: "Producto",
   abono: "Abono",
   gasto: "Gasto",
@@ -1121,7 +1152,7 @@ function CashDesk({
                       </td>
                       <td className="py-2.5 pr-3 text-ink2">
                         {m.metodo
-                          ? PAY_METHODS.find((x) => x.id === m.metodo)?.label ||
+                          ? CASH_METHODS.find((x) => x.id === m.metodo)?.label ||
                             m.metodo
                           : ""}
                       </td>

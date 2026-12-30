@@ -5,7 +5,7 @@ Salen solos, sin que nadie del local toque nada:
 | Mensaje | A quién | Cuándo | Plantilla |
 | --- | --- | --- | --- |
 | Recordatorio, con botones "Voy" y "No puedo" | Cliente | 1 hora antes (se elige en Editar) | `recordatorio_turno` |
-| Se liberó un horario | Primero de la lista de espera | Cuando alguien cancela | `turno_liberado` |
+| Se liberó un horario | Primero de la lista de espera | Hasta 5 min después de una cancelación: del cliente (web o WhatsApp) o del local | `turno_liberado` |
 | Pedido de reseña en Google | Cliente | 90 min después del turno, como mucho cada 4 meses | `pedido_resena` |
 | Saludo de cumpleaños | Cliente | El día del cumple, desde las 10 | `saludo_cumple` |
 | Turno nuevo | Dueño | Apenas alguien reserva por la web | `aviso_turno_nuevo` |
@@ -85,6 +85,8 @@ Ejemplo: HairStyle Barbería · $ 845.000 · 62 · 3 · $ 120.000
 
 - **Voy:** el turno sigue en pie y al cliente le llega "¡Genial! Te esperamos".
 - **No puedo:** el turno se cancela, el horario queda libre y se le avisa al primero de la lista de espera de ese día.
+
+El aviso a la lista de espera sale igual con cualquier cancelación, solo si el horario sigue libre. Si cancelás turnos porque ese día no se atiende, **bloqueá el día primero**: así no se le ofrece a nadie.
 
 La base comprueba que quien toca el botón sea el mismo WhatsApp del turno: nadie puede cancelar turnos ajenos.
 
